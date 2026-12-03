@@ -1,16 +1,20 @@
 # Documentación del proyecto
 
-Esta carpeta contiene los documentos transversales del sistema y su flujo de
-trabajo. La información de implementación específica permanece junto a cada
-firmware o prueba.
+Esta carpeta contiene antecedentes, decisiones y descripciones transversales.
+Para el comportamiento exacto del firmware prevalece la documentación de
+[`firmware/VF/`](../firmware/VF/README.md).
 
 - [`GUIA_USO_REPOSITORIO.md`](GUIA_USO_REPOSITORIO.md): ramas, revisión y
   contribuciones.
 - [`modelo-a.md`](modelo-a.md): alcance y estado del modelo provisional.
-- [`arquitectura/`](arquitectura/README.md): nodos y flujo de datos.
-- [`protocolos/`](protocolos/README.md): formatos de comunicación y sus
-  parámetros.
-- [`decisiones/`](decisiones/README.md): registro de decisiones técnicas.
+- [`arquitectura/README.md`](arquitectura/README.md): arquitectura vigente y
+  diagramas conceptuales recuperados de los talleres.
+- [`decisiones/README.md`](decisiones/README.md): historial ADR, evidencia,
+  estado de cada decisión y diferencias respecto al firmware.
+- [`protocolos/README.md`](protocolos/README.md): formatos y parámetros de
+  comunicación.
 
-Antes de cambiar un protocolo o conexión, contrasta esta documentación con el
-código vigente en [`firmware/VF/`](../firmware/VF/).
+Los diagramas de contexto, secuencia y estados están en
+[`arquitectura/`](arquitectura/README.md). Las medidas y criterios de
+cableado del vehículo de referencia se resumen en
+[`hardware/README.md`](../hardware/README.md).
