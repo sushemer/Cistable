@@ -9,6 +9,9 @@ configuracion-local/*.h
 __pycache__/
 *.pyc
 build/
+sdkconfig
+sdkconfig.old
+.pytest_cache/
 .pio/
 
 # Datos temporales y archivos de IDE
@@ -17,3 +20,8 @@ build/
 .idea/
 Thumbs.db
 
+sensores/IMU/Prueba lectura en C - 1 sensor/components/sh2/
+sensores/IMU/Prueba lectura en C/components/sh2/
+sensores/IMU/Pruebas1/components/esp32_BNO08x/
+sensores/IMU/DEF 1 IMU en C++ con Adafruit/components/esp32_BNO08x/
+/firmware/esp32-trasero/TEST esp Cisterna en C++/components
