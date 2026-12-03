@@ -59,3 +59,65 @@ bool ltr_max_safe_lateral_accel(const ltr_config_t *config,
     *max_accel_m_s2 = remaining_ltr / fabsf(lateral_ltr_per_accel);
     return isfinite(*max_accel_m_s2);
 }
+
+bool ltr_estimate_bank_angle(float vx_mps,
+                             float yaw_rate_rps,
+                             float ay_mps2,
+                             bool speed_valid,
+                             float dt_s,
+                             bank_estimator_t *state)
+{
+    if (state == NULL) return false;
+    if (!isfinite(vx_mps) || !isfinite(yaw_rate_rps) ||
+        !isfinite(ay_mps2) || !isfinite(dt_s) ||
+        dt_s < 0.001f || dt_s > 0.020f) {
+        state->bank_angle_rad = 0.0f;
+        state->low_pass_state_rad = 0.0f;
+        return false;
+    }
+
+    float target = 0.0f;
+    if (speed_valid && vx_mps >= 3.0f) {
+        const float argument = fminf(fmaxf(
+            (vx_mps * yaw_rate_rps - ay_mps2) / 9.80665f,
+            -1.0f), 1.0f);
+        target = asinf(argument);
+    }
+
+    const float tau_s = 0.5f;
+    const float alpha = dt_s / (tau_s + dt_s);
+    state->low_pass_state_rad += alpha * (target - state->low_pass_state_rad);
+    state->bank_angle_rad = state->low_pass_state_rad;
+    return isfinite(state->bank_angle_rad);
+}
+
+bool ltr_calculate_dynamic(const ltr_config_t *config,
+                           float roll_deg,
+                           float lateral_accel_m_s2,
+                           float chassis_moment_Nm,
+                           float slosh_moment_Nm,
+                           float total_mass_kg,
+                           ltr_result_t *result)
+{
+    if (result == NULL) return false;
+    *result = (ltr_result_t){0};
+    if (config == NULL || !isfinite(chassis_moment_Nm) ||
+        !isfinite(slosh_moment_Nm) || !isfinite(total_mass_kg) ||
+        total_mass_kg <= 0.0f) {
+        return false;
+    }
+    if (!ltr_calculate(config, roll_deg, lateral_accel_m_s2, result)) {
+        return false;
+    }
+    const float denominator = total_mass_kg * config->gravity_m_s2 *
+                              config->track_width_m;
+    if (!isfinite(denominator) || denominator <= 0.0f) return false;
+    const float moment_ltr = 2.0f * (chassis_moment_Nm + slosh_moment_Nm) /
+                             denominator;
+    if (!isfinite(moment_ltr)) return false;
+    result->raw_value = moment_ltr;
+    result->value = fminf(fmaxf(moment_ltr,
+                                config->minimum_value),
+                          config->maximum_value);
+    return true;
+}

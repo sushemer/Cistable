@@ -3,20 +3,18 @@
 #include "esp_check.h"
 
 #define BOARD_SHARED_SPI_MAX_TRANSFER_BYTES (320 * 80 * 2)
+SemaphoreHandle_t s_spi2_mutex;
 
 esp_err_t board_shared_spi_init(void)
 {
     static bool initialized;
     if (initialized) return ESP_OK;
+    if (s_spi2_mutex == NULL) s_spi2_mutex = xSemaphoreCreateMutex();
 
     ESP_RETURN_ON_ERROR(gpio_set_direction(BOARD_LCD_CS_GPIO, GPIO_MODE_OUTPUT),
                         "BOARD_SPI", "LCD CS");
     ESP_RETURN_ON_ERROR(gpio_set_level(BOARD_LCD_CS_GPIO, 1),
                         "BOARD_SPI", "LCD CS idle");
-    ESP_RETURN_ON_ERROR(gpio_set_direction(BOARD_SD_CS_GPIO, GPIO_MODE_OUTPUT),
-                        "BOARD_SPI", "SD CS");
-    ESP_RETURN_ON_ERROR(gpio_set_level(BOARD_SD_CS_GPIO, 1),
-                        "BOARD_SPI", "SD CS idle");
 
     const spi_bus_config_t bus_config = {
         .sclk_io_num = BOARD_SHARED_SPI_SCLK_GPIO,

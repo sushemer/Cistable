@@ -4,10 +4,9 @@
 #include "modules/display/display_module.h"
 #include "modules/imu/imu_module.h"
 #include "modules/gps/gps_module.h"
-#include "modules/gps/gps_imu_fusion.h"
 #include "modules/ltr/ltr_module.h"
 #include "modules/pendulum/pendulum_module.h"
-#include "modules/sd_logger/sd_logger.h"
+#include "network_client.h"
 #include <math.h>
 #include <stdbool.h>
 #include <inttypes.h>
@@ -19,6 +18,16 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
+#ifdef CONFIG_CISTERNA_TEST_MODE
+#undef CISTERNA_TEST_MODE
+#undef CISTERNA_TEST_VALUE
+#define CISTERNA_TEST_MODE 1
+#define CISTERNA_TEST_VALUE CONFIG_CISTERNA_TEST_VALUE
+#else
+#define CISTERNA_TEST_MODE 0
+#define CISTERNA_TEST_VALUE 65.0f
+#endif
+
 #define ESPNOW_CHANNEL 1U
 #define GRAVITY_M_S2 9.80665f
 #define VEHICLE_TRACK_M 1.60f
@@ -26,13 +35,20 @@
 #define VEHICLE_GROSS_MASS_KG 5443.0f
 #define CG_HEIGHT_EMPTY_M 1.20f
 #define CG_HEIGHT_FULL_M 1.50f
+#define WATER_TANK_SEMI_AXIS_A_M 1.10f
+#define WATER_TANK_SEMI_AXIS_B_M 0.62f
+#define WATER_TANK_LENGTH_M 3.04f
+#define WATER_LIQUID_DENSITY_KG_M3 1000.0f
+#define DAMPING_RATIO_LAT 0.07f
+#define DAMPING_RATIO_LONG 0.07f
 #define WATER_TANK_LENGTH_CM 304.0f
 #define WATER_TANK_WIDTH_CM 220.0f
 #define WATER_TANK_HEIGHT_CM 124.0f
 #define WATER_SENSOR_FULL_SCALE 120.0f
-#define WATER_LEVEL_OVERRIDE 65
-#if WATER_LEVEL_OVERRIDE < -1 || WATER_LEVEL_OVERRIDE > 120
-#error "WATER_LEVEL_OVERRIDE must be -1 (slave reading) or a value from 0 to 120"
+#ifdef CONFIG_CISTERNA_TEST_MODE
+#define WATER_LEVEL_OVERRIDE CONFIG_CISTERNA_TEST_VALUE
+#else
+#define WATER_LEVEL_OVERRIDE (-1)
 #endif
 #define PENDULUM_MIN_WATER_PERCENT 10.0f
 #define PENDULUM_MAX_WATER_PERCENT 75.0f
@@ -53,7 +69,8 @@
 #define ROLL_PREDICTION_HORIZON_S 0.50f
 #define DEG_TO_RAD 0.01745329251994329577f
 #define IMU_LOG_INTERVAL_US 500000LL
-#define SLAVE_RX_WAIT_MS 5U
+#define SLAVE_RX_WAIT_MS 10U
+#define SENSOR_TASK_PERIOD_MS 10U
 #define SLAVE_LOG_INTERVAL_US 1000000LL
 #define LCD_STARTUP_DELAY_MS 2000U
 
@@ -61,13 +78,6 @@ static const char *TAG = "MASTER";
 static TankPayload s_rear_data;
 static imu_bno085_sample_t s_front_imu;
 static display_telemetry_t s_telemetry;
-static gps_imu_fusion_result_t s_gps_imu_fusion = {
-    .gps_speed_kmh = NAN,
-    .corrected_speed_kmh = NAN,
-    .speed_delta_kmh = NAN,
-    .acceleration_norm_m_s2 = NAN,
-    .state = "GPS_SIN_DATOS",
-};
 static ltr_result_t s_imu1_ltr;
 static ltr_result_t s_imu2_ltr;
 static pendulum_state_t s_water_pendulum_state;
@@ -76,6 +86,19 @@ static int64_t s_last_pendulum_step_us;
 static bool s_water_pendulum_active;
 static bool s_pendulum_error_reported;
 static bool s_ltr_limit_error_reported;
+static bool s_ltr_degraded;
+static bank_estimator_t s_bank_estimator;
+static bool s_config_valid;
+static bool s_long_wave_risk;
+static float s_semi_axis_a_m = WATER_TANK_SEMI_AXIS_A_M;
+static float s_semi_axis_b_m = WATER_TANK_SEMI_AXIS_B_M;
+static float s_tank_length_m = WATER_TANK_LENGTH_M;
+static float s_liquid_density_kg_m3 = WATER_LIQUID_DENSITY_KG_M3;
+static float s_damping_ratio_lat = DAMPING_RATIO_LAT;
+static float s_damping_ratio_long = DAMPING_RATIO_LONG;
+static float s_slosh_enable_pct = PENDULUM_MIN_WATER_PERCENT;
+static float s_slosh_disable_low_pct = 5.0f;
+static float s_slosh_disable_high_pct = PENDULUM_MAX_WATER_PERCENT;
 static float s_front_roll_offset_deg;
 static float s_front_pitch_offset_deg;
 static float s_rear_roll_offset_deg;
@@ -93,11 +116,117 @@ static int64_t s_last_rx_us;
 static int64_t s_last_imu_log_us;
 static int64_t s_last_imu_sample_us;
 static int64_t s_last_slave_log_us;
-static int64_t s_last_gps_log_us;
 static volatile bool s_imu_ready;
 static volatile bool s_espnow_ready;
 static volatile bool s_display_ready;
-static int64_t s_last_event_us;
+static bool s_sd_ready;
+SemaphoreHandle_t s_ap_send_sem;
+static float s_vehicle_track_m = VEHICLE_TRACK_M;
+static float s_cg_height_empty_m = CG_HEIGHT_EMPTY_M;
+static float s_cg_height_full_m = CG_HEIGHT_FULL_M;
+static float s_full_tank_value = WATER_SENSOR_FULL_SCALE;
+static float s_tank_length_cm = WATER_TANK_LENGTH_CM;
+static float s_tank_width_cm = WATER_TANK_WIDTH_CM;
+static float s_tank_height_cm = WATER_TANK_HEIGHT_CM;
+
+static void provide_network_status(network_status_payload_t *status)
+{
+    if (status == NULL) return;
+    status->roll_deg = s_telemetry.roll_deg;
+    status->pitch_deg = s_telemetry.pitch_deg;
+    status->lateral_accel_m_s2 = s_telemetry.lateral_accel_m_s2;
+    status->gps_speed_kmh = s_telemetry.speed_kmh;
+    status->water_level = s_telemetry.water_level_cm;
+    status->ltr = s_telemetry.ltr;
+    status->ltr_static = s_telemetry.ltr_static;
+    status->ltr_dynamic = s_telemetry.ltr_dynamic;
+    status->bank_angle_deg = s_telemetry.bank_angle_deg;
+    status->suspension_roll_deg = s_telemetry.suspension_roll_deg;
+    if (s_telemetry.imu_local_ok) status->flags |= NETWORK_FLAG_IMU_OK;
+    if (s_telemetry.speed_valid) status->flags |= NETWORK_FLAG_GPS_OK;
+    if (s_telemetry.water_ok) status->flags |= NETWORK_FLAG_WATER_OK;
+    if (CISTERNA_TEST_MODE) status->flags |= NETWORK_FLAG_WATER_SIMULATED;
+    if (s_config_valid) status->flags |= NETWORK_FLAG_CONFIG_VALID;
+    if (s_ltr_degraded) status->flags |= NETWORK_FLAG_LTR_DEGRADED;
+    if (s_long_wave_risk) status->flags |= NETWORK_FLAG_LONG_WAVE_RISK;
+    if (s_sd_ready) status->flags |= NETWORK_FLAG_SD_OK;
+    if (s_rear_data.sensor_status_flags & STATUS_WATER_SIMULATED) {
+        status->flags |= NETWORK_FLAG_WATER_SIMULATED;
+    }
+}
+
+void network_apply_tank_config(const network_tank_config_payload_t *config)
+{
+    if (config == NULL) return;
+    if (config->config_version != NETWORK_TANK_CONFIG_VERSION ||
+        !isfinite(config->vehicle_track_m) ||
+        !isfinite(config->semi_axis_a_m) ||
+        !isfinite(config->semi_axis_b_m) ||
+        !isfinite(config->tank_length_m) ||
+        !isfinite(config->cg_height_empty_m) ||
+        !isfinite(config->cg_height_full_m) ||
+        !isfinite(config->full_tank_value) ||
+        !isfinite(config->liquid_density_kg_m3) ||
+        !isfinite(config->damping_ratio_lat) ||
+        !isfinite(config->damping_ratio_long) ||
+        !isfinite(config->slosh_enable_pct) ||
+        !isfinite(config->slosh_disable_low_pct) ||
+        !isfinite(config->slosh_disable_high_pct) ||
+        config->vehicle_track_m <= 0.0f ||
+        config->semi_axis_a_m <= 0.0f ||
+        config->semi_axis_b_m <= 0.0f ||
+        config->tank_length_m <= 0.0f ||
+        config->cg_height_empty_m <= 0.0f ||
+        config->cg_height_full_m < config->cg_height_empty_m ||
+        config->full_tank_value <= 0.0f ||
+        config->liquid_density_kg_m3 <= 0.0f ||
+        config->damping_ratio_lat < 0.0f ||
+        config->damping_ratio_long < 0.0f ||
+        config->damping_ratio_lat > 1.0f ||
+        config->damping_ratio_long > 1.0f ||
+        config->slosh_enable_pct < 0.0f ||
+        config->slosh_enable_pct > 100.0f ||
+        config->slosh_disable_low_pct < 0.0f ||
+        config->slosh_disable_high_pct <= config->slosh_disable_low_pct ||
+        config->slosh_disable_high_pct > 100.0f) {
+        ESP_LOGW(TAG, "Configuracion dinamica del tanque rechazada");
+        return;
+    }
+    if (s_data_mutex != NULL && xSemaphoreTake(s_data_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        ESP_LOGW(TAG, "No se pudo aplicar la configuracion dinamica del tanque");
+        return;
+    }
+    s_vehicle_track_m = config->vehicle_track_m;
+    s_cg_height_empty_m = config->cg_height_empty_m;
+    s_cg_height_full_m = config->cg_height_full_m;
+    s_full_tank_value = config->full_tank_value;
+    s_semi_axis_a_m = config->semi_axis_a_m;
+    s_semi_axis_b_m = config->semi_axis_b_m;
+    s_tank_length_m = config->tank_length_m;
+    s_liquid_density_kg_m3 = config->liquid_density_kg_m3;
+    s_damping_ratio_lat = config->damping_ratio_lat;
+    s_damping_ratio_long = config->damping_ratio_long;
+    s_slosh_enable_pct = config->slosh_enable_pct;
+    s_slosh_disable_low_pct = config->slosh_disable_low_pct;
+    s_slosh_disable_high_pct = config->slosh_disable_high_pct;
+    s_tank_length_cm = s_tank_length_m * 100.0f;
+    s_tank_width_cm = s_semi_axis_a_m * 200.0f;
+    s_tank_height_cm = s_semi_axis_b_m * 200.0f;
+    s_config_valid = true;
+    if (s_data_mutex != NULL) xSemaphoreGive(s_data_mutex);
+    ESP_LOGI(TAG, "Tanque actualizado: track=%.2f emptyCG=%.2f fullCG=%.2f full=%0.2f",
+             s_vehicle_track_m, s_cg_height_empty_m, s_cg_height_full_m, s_full_tank_value);
+}
+
+static void network_init_task(void *arg)
+{
+    (void)arg;
+    while (!s_espnow_ready) vTaskDelay(pdMS_TO_TICKS(100));
+    while (network_client_start(NETWORK_NODE_MASTER, provide_network_status) != ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    vTaskDelete(NULL);
+}
 
 void telemetry_tare_sensors(void)
 {
@@ -177,7 +306,6 @@ static void calibrate_rear_mounting_offset(const TankPayload *sample)
 static void display_init_task(void *arg)
 {
     (void)arg;
-    sd_logger_wait_startup();
     ESP_LOGI(TAG, "Waiting %u ms before LCD startup", (unsigned)LCD_STARTUP_DELAY_MS);
     vTaskDelay(pdMS_TO_TICKS(LCD_STARTUP_DELAY_MS));
     ESP_LOGI(TAG, "Starting LCD/LVGL");
@@ -220,16 +348,16 @@ static float clampf_local(float value, float minimum, float maximum)
 
 static float water_liters(float level_cm)
 {
-    const float level = clampf_local(level_cm, 0.0f, WATER_TANK_HEIGHT_CM);
-    const float semi_width = WATER_TANK_WIDTH_CM / 2.0f;
-    const float semi_height = WATER_TANK_HEIGHT_CM / 2.0f;
+    const float level = clampf_local(level_cm, 0.0f, s_tank_height_cm);
+    const float semi_width = s_tank_width_cm / 2.0f;
+    const float semi_height = s_tank_height_cm / 2.0f;
     const float normalized_height = clampf_local((level - semi_height) / semi_height,
                                                   -1.0f, 1.0f);
     const float area_cm2 = semi_width * semi_height *
         (asinf(normalized_height) + 1.57079632679489661923f +
          normalized_height * sqrtf(fmaxf(0.0f, 1.0f -
                                            normalized_height * normalized_height)));
-    return fmaxf(0.0f, area_cm2 * WATER_TANK_LENGTH_CM / 1000.0f);
+    return fmaxf(0.0f, area_cm2 * s_tank_length_cm / 1000.0f);
 }
 
 static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_valid)
@@ -266,14 +394,14 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
     const float sensor_level = use_water_override ?
         (float)WATER_LEVEL_OVERRIDE :
         (slave_water_ok ?
-            clampf_local(s_rear_data.water_level, 0.0f, WATER_SENSOR_FULL_SCALE) : 0.0f);
-    const float level = WATER_TANK_HEIGHT_CM * sensor_level / WATER_SENSOR_FULL_SCALE;
-    const float tank_capacity_liters = water_liters(WATER_TANK_HEIGHT_CM);
+            clampf_local(s_rear_data.water_level, 0.0f, s_full_tank_value) : 0.0f);
+    const float level = s_tank_height_cm * sensor_level / s_full_tank_value;
+    const float tank_capacity_liters = water_liters(s_tank_height_cm);
     const float water_volume_liters = water_liters(level);
     const float water_percent = tank_capacity_liters > 0.0f ?
         100.0f * water_volume_liters / tank_capacity_liters : 0.0f;
-    const float cg_height = CG_HEIGHT_EMPTY_M +
-        (CG_HEIGHT_FULL_M - CG_HEIGHT_EMPTY_M) * water_percent / 100.0f;
+    const float cg_height = s_cg_height_empty_m +
+        (s_cg_height_full_m - s_cg_height_empty_m) * water_percent / 100.0f;
 
     float risk_roll = roll;
     if (local_ok && fabsf(front_roll) > fabsf(risk_roll)) {
@@ -307,8 +435,10 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
         fabsf(local_risk_accel) > fabsf(rear_ay) ? local_risk_accel : rear_ay;
 
     const bool pendulum_active = water_ok &&
-        water_percent >= PENDULUM_MIN_WATER_PERCENT &&
-        water_percent < PENDULUM_MAX_WATER_PERCENT;
+        water_percent >= s_slosh_enable_pct &&
+        water_percent < s_slosh_disable_high_pct &&
+        !(s_water_pendulum_active &&
+          water_percent <= s_slosh_disable_low_pct);
     if (pendulum_active != s_water_pendulum_active) {
         ESP_LOGI(TAG, "Tank dynamics: %s at %.1f%% fill",
                  pendulum_active ? "PENDULUM" : "SOLID", water_percent);
@@ -316,7 +446,15 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
     float effective_cg_height = cg_height;
     float slosh_ay = 0.0f;
     float long_slosh_ax = 0.0f;
-    float water_mass_kg = water_volume_liters;
+    float water_mass_kg = water_volume_liters *
+                          s_liquid_density_kg_m3 / 1000.0f;
+    trammel_params_t trammel = {0};
+    if (pendulum_active) {
+        const float fill_ratio = water_percent / 100.0f;
+        (void)pendulum_compute_trammel_params(fill_ratio, s_semi_axis_a_m,
+                                               s_semi_axis_b_m, water_mass_kg,
+                                               &trammel);
+    }
     if (pendulum_active) {
         if (!s_water_pendulum_active) {
             s_water_pendulum_state = (pendulum_state_t){0};
@@ -327,15 +465,24 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
             (float)(now_us - s_last_pendulum_step_us) / 1000000.0f : 0.005f;
         dt_s = clampf_local(dt_s, 0.001f, 0.02f);
         s_last_pendulum_step_us = now_us;
+        const float lateral_length = trammel.is_valid ?
+            trammel.bp_m : PENDULUM_LENGTH_M;
+        const float lateral_mass = trammel.is_valid ?
+            trammel.mp_kg : water_mass_kg;
+        const float lateral_inertia = trammel.is_valid ?
+            lateral_mass * lateral_length * lateral_length :
+            water_mass_kg * PENDULUM_LENGTH_M * PENDULUM_LENGTH_M;
+        const float lateral_damping = trammel.is_valid ?
+            2.0f * s_damping_ratio_lat * trammel.omega_n_rad_s :
+            PENDULUM_DAMPING;
         const pendulum_model_t model = {
-            .mass_kg = water_mass_kg,
-            .pivot_to_cg_m = PENDULUM_LENGTH_M,
+            .mass_kg = lateral_mass,
+            .pivot_to_cg_m = lateral_length,
             .gravity_m_s2 = GRAVITY_M_S2,
-            .damping_coefficient = PENDULUM_DAMPING,
+            .damping_coefficient = lateral_damping,
         };
-        const float inertia_about_pivot = water_mass_kg *
-            PENDULUM_LENGTH_M * PENDULUM_LENGTH_M;
-        if (water_mass_kg > 0.0f) {
+        const float inertia_about_pivot = lateral_inertia;
+        if (lateral_mass > 0.0f) {
             if (!pendulum_simulate_vehicle_step(&model, &s_water_pendulum_state,
                                                 inertia_about_pivot,
                                                 risk_roll * 0.01745329251994329577f,
@@ -360,14 +507,22 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
                     s_pendulum_error_reported = true;
                 }
             }
+            const float tank_ratio = s_semi_axis_b_m > 0.0f ?
+                s_tank_length_m / (2.0f * s_semi_axis_a_m) : 0.0f;
+            s_long_wave_risk = isfinite(tank_ratio) && tank_ratio > 2.5f;
+            const float long_length = (tank_ratio <= 2.5f && isfinite(tank_ratio) &&
+                                       tank_ratio > 0.0f) ?
+                s_tank_length_m / 2.0f : PENDULUM_LONG_LENGTH_M;
             const pendulum_model_t long_model = {
-                .mass_kg = water_mass_kg,
-                .pivot_to_cg_m = PENDULUM_LONG_LENGTH_M,
+                .mass_kg = lateral_mass,
+                .pivot_to_cg_m = long_length,
                 .gravity_m_s2 = GRAVITY_M_S2,
-                .damping_coefficient = PENDULUM_DAMPING,
+                .damping_coefficient =
+                    2.0f * s_damping_ratio_long *
+                    sqrtf(fmaxf(GRAVITY_M_S2 / fmaxf(long_length, 0.001f), 0.0f)),
             };
-            const float long_inertia_about_pivot = water_mass_kg *
-                PENDULUM_LONG_LENGTH_M * PENDULUM_LONG_LENGTH_M;
+            const float long_inertia_about_pivot = lateral_mass *
+                long_length * long_length;
             if (!pendulum_simulate_vehicle_step(&long_model, &s_long_pendulum_state,
                                                 long_inertia_about_pivot,
                                                 risk_pitch * DEG_TO_RAD,
@@ -401,11 +556,26 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
     s_water_pendulum_active = pendulum_active;
     const float risk_lateral_accel = base_risk_lateral_accel + slosh_ay;
 
+    float dt_bank_s = s_last_pendulum_step_us > 0 ?
+        (float)(now_us - s_last_pendulum_step_us) / 1000000.0f : 0.010f;
+    dt_bank_s = clampf_local(dt_bank_s, 0.001f, 0.020f);
+    const float yaw_rate_rps = local_ok && s_front_imu.has_gyro &&
+        isfinite(s_front_imu.gyro_rad_s[2]) ?
+        s_front_imu.gyro_rad_s[2] : 0.0f;
+    const float vx_mps = (speed_valid && isfinite(speed_kmh) &&
+                          speed_kmh >= 0.0f) ? speed_kmh / 3.6f : 0.0f;
+    (void)ltr_estimate_bank_angle(vx_mps, yaw_rate_rps,
+                                  base_risk_lateral_accel,
+                                  speed_valid, dt_bank_s,
+                                  &s_bank_estimator);
+    const float bank_angle_deg = s_bank_estimator.bank_angle_rad * 57.29577951308232f;
+    const float suspension_roll_deg = risk_roll - bank_angle_deg;
+
     /* Signed LTR model from the specification. Linear acceleration already
        excludes gravity, so do not subtract g from ay a second time. */
     const ltr_config_t ltr_config = {
         .cg_height_m = effective_cg_height,
-        .track_width_m = VEHICLE_TRACK_M,
+        .track_width_m = s_vehicle_track_m,
         .gravity_m_s2 = GRAVITY_M_S2,
         .minimum_value = -1.0f,
         .maximum_value = 1.0f,
@@ -424,6 +594,38 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
         if (s_imu2_ltr.valid && fabsf(s_imu2_ltr.value) > fabsf(ltr)) {
             ltr = s_imu2_ltr.value;
         }
+    }
+
+    ltr_result_t dynamic_ltr_result = {0};
+    s_ltr_degraded = false;
+    if (pendulum_active && trammel.is_valid) {
+        const float roll_rad = risk_roll * DEG_TO_RAD;
+        const float effective_accel = risk_lateral_accel * cosf(roll_rad) +
+                                      GRAVITY_M_S2 * sinf(roll_rad);
+        const float total_mass_kg = VEHICLE_GROSS_MASS_KG + trammel.mf_kg;
+        const float chassis_moment = total_mass_kg * effective_accel *
+                                     effective_cg_height;
+        const float ry = trammel.ap_m *
+                         sinf(s_water_pendulum_state.angle_rad);
+        const float rz = trammel.bp_m *
+                         cosf(s_water_pendulum_state.angle_rad);
+        const float fy = trammel.mp_kg * slosh_ay;
+        const float fz = trammel.mp_kg * GRAVITY_M_S2;
+        const float slosh_moment = rz * fy - ry * fz;
+        s_ltr_degraded = !ltr_calculate_dynamic(
+            &ltr_config, risk_roll, risk_lateral_accel,
+            chassis_moment, slosh_moment, total_mass_kg,
+            &dynamic_ltr_result);
+    } else {
+        s_ltr_degraded = pendulum_active && !trammel.is_valid;
+        dynamic_ltr_result.valid = s_imu1_ltr.valid || s_imu2_ltr.valid;
+        dynamic_ltr_result.value = ltr;
+    }
+    if (s_ltr_degraded) {
+        ESP_LOGW(TAG, "LTR dynamic model degraded; static fallback active");
+        dynamic_ltr_result = s_imu1_ltr.valid ? s_imu1_ltr :
+                              s_imu2_ltr.valid ? s_imu2_ltr :
+                              (ltr_result_t){.valid=true,.value=ltr};
     }
 
     float max_safe_ay_warn = 0.0f;
@@ -503,6 +705,11 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
     s_telemetry.pitch_deg = measured_pitch;
     s_telemetry.lateral_accel_m_s2 = risk_lateral_accel;
     s_telemetry.ltr = ltr;
+    s_telemetry.ltr_static = ltr;
+    s_telemetry.ltr_dynamic = dynamic_ltr_result.valid ?
+                              dynamic_ltr_result.value : ltr;
+    s_telemetry.bank_angle_deg = bank_angle_deg;
+    s_telemetry.suspension_roll_deg = suspension_roll_deg;
     s_telemetry.pitch_ltr = pitch_ltr;
     s_telemetry.predicted_pitch_ltr = predicted_pitch_ltr;
     s_telemetry.max_safe_speed_kmh = max_safe_speed_kmh;
@@ -528,11 +735,11 @@ static void sensor_task(void *arg)
     while (true) {
         field_espnow_rx_t received = {0};
         TankPayload slave_sample = {0};
-        int64_t slave_sample_time_us = 0;
         bool new_slave_sample = false;
         if (s_espnow_ready) {
             bool have_rx = field_espnow_receive(&received, pdMS_TO_TICKS(SLAVE_RX_WAIT_MS));
-            while (have_rx) {
+            unsigned received_count = 0U;
+            while (have_rx && received_count < 8U) {
                 if (received.data_len == sizeof(TankPayload)) {
                     TankPayload received_sample = {0};
                     memcpy(&received_sample, received.raw_data, sizeof(received_sample));
@@ -541,7 +748,6 @@ static void sensor_task(void *arg)
                         s_last_rx_us = esp_timer_get_time();
                         calibrate_rear_mounting_offset(&received_sample);
                         slave_sample = received_sample;
-                        slave_sample_time_us = s_last_rx_us;
                         new_slave_sample = true;
                         xSemaphoreGive(s_data_mutex);
                     } else {
@@ -552,6 +758,7 @@ static void sensor_task(void *arg)
                              (unsigned)sizeof(TankPayload), (unsigned)received.data_len);
                 }
                 have_rx = field_espnow_receive(&received, 0);
+                ++received_count;
             }
             const int64_t now_us = esp_timer_get_time();
             if (new_slave_sample && now_us - s_last_slave_log_us >= SLAVE_LOG_INTERVAL_US) {
@@ -581,57 +788,18 @@ static void sensor_task(void *arg)
         if (xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
             gps_module_snapshot_t gps = {0};
             const bool have_gps = gps_module_get_snapshot(&gps);
+            const bool speed_valid = have_gps && gps.speed_valid &&
+                                     gps.validation.usable_for_speed;
+            const float speed_kmh = speed_valid ? gps.displayed_speed_kmh : 0.0f;
             if (got_imu_sample) {
                 s_front_imu = sample;
                 if (new_imu_sample) calibrate_front_mounting_offset(&sample);
             }
-            if (new_imu_sample && sample.has_linear_acceleration) {
-                gps_imu_fusion_update_acceleration(sample.linear_accel_m_s2[0],
-                                                   sample.linear_accel_m_s2[1],
-                                                   sample.linear_accel_m_s2[2],
-                                                   sample.sample_time_us);
-            }
-            const int64_t fusion_now_us = esp_timer_get_time();
-            s_gps_imu_fusion = gps_imu_fusion_evaluate(
-                gps.displayed_speed_kmh,
-                have_gps && gps.speed_valid && gps.validation.usable_for_speed,
-                gps.sample.rmc_received_us,
-                fusion_now_us);
-            const bool speed_valid = s_gps_imu_fusion.speed_usable;
-            const float speed_kmh = speed_valid ? s_gps_imu_fusion.corrected_speed_kmh : 0.0f;
             calculate_telemetry(esp_timer_get_time(), speed_kmh, speed_valid);
-            if (new_imu_sample) {
-                sd_logger_logf(TAG, "[DATA] IMU1,time_us=%" PRId64 ",roll_deg=%.3f,pitch_deg=%.3f,yaw_deg=%.3f,accel_x=%.3f,accel_y=%.3f,accel_z=%.3f,gyro_x=%.4f,gyro_y=%.4f,gyro_z=%.4f,ltr=%.5f,valid=%u",
-                         sample.sample_time_us, sample.roll_deg, sample.pitch_deg, sample.yaw_deg,
-                         sample.linear_accel_m_s2[0], sample.linear_accel_m_s2[1], sample.linear_accel_m_s2[2],
-                         sample.gyro_rad_s[0], sample.gyro_rad_s[1], sample.gyro_rad_s[2],
-                         s_imu1_ltr.valid ? s_imu1_ltr.value : 0.0f,
-                         (unsigned)s_imu1_ltr.valid);
-            }
-            if (new_slave_sample) {
-                sd_logger_logf(TAG, "[DATA] IMU2,time_us=%" PRId64 ",roll_deg=%.3f,pitch_deg=%.3f,ay_m_s2=%.3f,water_level_cm=%.3f,status_flags=0x%02X,ltr=%.5f,valid=%u",
-                         slave_sample_time_us, slave_sample.roll_1, slave_sample.pitch_1,
-                         slave_sample.ay_1, slave_sample.water_level,
-                         (unsigned)slave_sample.sensor_status_flags,
-                         s_imu2_ltr.valid ? s_imu2_ltr.value : 0.0f,
-                         (unsigned)s_imu2_ltr.valid);
-            }
-            if (new_imu_sample || new_slave_sample) {
-                sd_logger_logf(TAG, "[DATA] IMU_A,time_us=%" PRId64 ",roll_deg=%.3f,ay_m_s2=%.3f,ltr=%.5f,sensors_used=%u,max_safe_speed_kmh=%.2f,min_turn_radius_m=%.2f,predicted_ltr=%.5f,speed_turn_risk=%u,dynamic_risk=%u,pitch_deg=%.3f,pitch_ltr=%.5f,predicted_pitch_ltr=%.5f,pitch_risk=%u",
-                         esp_timer_get_time(), s_telemetry.roll_deg,
-                         s_telemetry.lateral_accel_m_s2, s_telemetry.ltr,
-                         (unsigned)(s_imu1_ltr.valid + s_imu2_ltr.valid),
-                         s_telemetry.max_safe_speed_kmh, s_telemetry.min_turn_radius_m,
-                         s_telemetry.predicted_ltr,
-                         (unsigned)s_telemetry.speed_turn_risk,
-                         (unsigned)s_telemetry.dynamic_risk,
-                         s_telemetry.pitch_deg, s_telemetry.pitch_ltr,
-                         s_telemetry.predicted_pitch_ltr,
-                         (unsigned)s_telemetry.pitch_risk);
-            }
             xSemaphoreGive(s_data_mutex);
+            xSemaphoreGive(s_ap_send_sem);
         }
-        if (!s_espnow_ready) vTaskDelay(pdMS_TO_TICKS(SLAVE_RX_WAIT_MS));
+        vTaskDelay(pdMS_TO_TICKS(SENSOR_TASK_PERIOD_MS));
     }
 }
 
@@ -641,49 +809,14 @@ static void gui_task(void *arg)
     while (true) {
         gps_module_snapshot_t gps = {0};
         display_telemetry_t telemetry = {0};
-        gps_imu_fusion_result_t fusion = {0};
         const bool have_gps = gps_module_get_snapshot(&gps);
         if (xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
             telemetry = s_telemetry;
-            fusion = s_gps_imu_fusion;
             xSemaphoreGive(s_data_mutex);
         }
-        telemetry.speed_kmh = fusion.speed_usable ? fusion.corrected_speed_kmh : 0.0f;
-        telemetry.speed_valid = fusion.speed_usable;
-        if (have_gps && gps.snapshot_us != s_last_gps_log_us) {
-            const char *gps_reason = gps.validation.reason != NULL ? gps.validation.reason : "sin_datos";
-            const char *fusion_state = fusion.state != NULL ? fusion.state : "GPS_SIN_DATOS";
-            sd_logger_logf(TAG, "[DATA] GPS,time_us=%" PRId64 ",lat_deg=%.7f,lon_deg=%.7f,speed_kmh=%.3f,speed_mph=%.3f,fix=%d,satellites=%u,hdop=%.2f,ltr=%.5f,telemetry_roll_deg=%.3f,gps_status=%s,gps_reason=%s,rmc_age_ms=%" PRIu32 ",gga_age_ms=%" PRIu32 ",epoch_skew_ms=%" PRIu32 ",speed_corrected_kmh=%.3f,fusion_state=%s,imu_accel_norm_m_s2=%.4f,imu_stationary_ms=%" PRIu32 ",imu_fresh=%u,speed_usable=%u",
-                           gps.snapshot_us, gps.sample.latitude_deg, gps.sample.longitude_deg,
-                           gps.displayed_speed_kmh, gps.displayed_speed_kmh * 0.6213711922f,
-                           gps.sample.fix_quality, (unsigned)gps.sample.satellites, gps.sample.hdop,
-                           telemetry.ltr, telemetry.roll_deg,
-                           gps_validation_state_name(gps.validation.state), gps_reason,
-                           gps.validation.rmc_age_ms, gps.validation.gga_age_ms,
-                           gps.validation.epoch_skew_ms, fusion.corrected_speed_kmh,
-                           fusion_state, fusion.acceleration_norm_m_s2, fusion.stationary_ms,
-                           (unsigned)fusion.imu_fresh, (unsigned)fusion.speed_usable);
-            s_last_gps_log_us = gps.snapshot_us;
-        }
-        const int64_t now_us = esp_timer_get_time();
-        if (now_us - s_last_event_us >= 1000000) {
-            const char *gps_reason = gps.validation.reason != NULL ? gps.validation.reason : "sin_datos";
-            const char *fusion_state = fusion.state != NULL ? fusion.state : "GPS_SIN_DATOS";
-            sd_logger_logf(TAG, "[EVENT] time_us=%" PRId64 ",gps_status=%s,gps_quality_state=%s,gps_reason=%s,fusion_state=%s,imu_status=%s,espnow_status=%s,ltr=%.5f,static_risk=%u,max_safe_speed_kmh=%.2f,min_turn_radius_m=%.2f,predicted_ltr=%.5f,speed_turn_risk=%u,dynamic_risk=%u,pitch_deg=%.3f,pitch_ltr=%.5f,predicted_pitch_ltr=%.5f,pitch_risk=%u",
-                           now_us, have_gps && gps.validation.usable_for_speed ? "UTILIZABLE" : "SIN_FIX_UTIL",
-                           gps_validation_state_name(gps.validation.state), gps_reason, fusion_state,
-                           telemetry.imu_local_ok ? "OK" : "NO_DISPONIBLE",
-                           telemetry.rear_online ? "RX_ACTIVO" : "SIN_RX",
-                           telemetry.ltr, (unsigned)telemetry.static_risk,
-                           telemetry.max_safe_speed_kmh, telemetry.min_turn_radius_m,
-                           telemetry.predicted_ltr,
-                           (unsigned)telemetry.speed_turn_risk,
-                           (unsigned)telemetry.dynamic_risk,
-                           telemetry.pitch_deg, telemetry.pitch_ltr,
-                           telemetry.predicted_pitch_ltr,
-                           (unsigned)telemetry.pitch_risk);
-            s_last_event_us = now_us;
-        }
+        telemetry.speed_kmh = have_gps && gps.speed_valid && gps.validation.usable_for_speed ? gps.displayed_speed_kmh : 0.0f;
+        telemetry.speed_valid = have_gps && gps.speed_valid &&
+                                gps.validation.usable_for_speed;
         if (s_display_ready) display_module_update(have_gps ? &gps : NULL, &telemetry);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -691,17 +824,16 @@ static void gui_task(void *arg)
 
 void app_main(void)
 {
-    gps_imu_fusion_reset();
     s_data_mutex = xSemaphoreCreateMutex();
     if (s_data_mutex == NULL) { ESP_LOGE(TAG, "No se pudo crear el mutex"); return; }
+    s_ap_send_sem = xSemaphoreCreateBinary();
+    if (s_ap_send_sem == NULL) { ESP_LOGE(TAG, "No se pudo crear el semaforo de envio"); return; }
     ESP_ERROR_CHECK(board_shared_spi_init());
     gps_module_start();
-    if (!sd_logger_start()) {
-        ESP_LOGE(TAG, "No se pudo iniciar el servicio de registro microSD");
-    }
     xTaskCreate(imu_init_task, "imu_init", 4096, NULL, 3, NULL);
     xTaskCreate(display_init_task, "display_init", 8192, NULL, 2, NULL);
     xTaskCreate(espnow_init_task, "espnow_init", 4096, NULL, 3, NULL);
     xTaskCreate(sensor_task, "rollover_sensor", 8192, NULL, 5, NULL);
     xTaskCreate(gui_task, "rollover_gui", 4096, NULL, 2, NULL);
+    xTaskCreate(network_init_task, "network_init", 4096, NULL, 2, NULL);
 }

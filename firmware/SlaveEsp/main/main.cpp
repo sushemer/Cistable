@@ -12,11 +12,23 @@
 #include <algorithm>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_log.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "driver/uart.h"
 #include "BNO08x.hpp"
+#include "network_client.h"
+
+#ifdef CONFIG_CISTERNA_TEST_MODE
+#undef CISTERNA_TEST_MODE
+#undef CISTERNA_TEST_VALUE
+#define CISTERNA_TEST_MODE 1
+#define CISTERNA_TEST_VALUE CONFIG_CISTERNA_TEST_VALUE
+#else
+#define CISTERNA_TEST_MODE 0
+#define CISTERNA_TEST_VALUE 65.0f
+#endif
 
 #include <cstring>
 #include "esp_event.h"
@@ -53,7 +65,6 @@
 #define FULL_TANK_VALUE 120.0f
 #define PENDULUM_UPPER_VALUE (FULL_TANK_VALUE * 0.75f)
 #define EMPTY_TANK_VALUE (FULL_TANK_VALUE * 0.10f)
-#define LEVEL_HYSTERESIS 5.0f
 #define REPORT_INTERVAL_US 10000UL
 #define ESPNOW_SEND_INTERVAL_MS 20U
 #define ESPNOW_CHANNEL 1
@@ -73,7 +84,8 @@ static_assert(sizeof(TankPayload) == 17U, "TankPayload must be binary-compatible
 
 enum : uint8_t {
     STATUS_IMU1_OK = 1U << 0,
-    STATUS_RS485_OK = 1U << 1
+    STATUS_RS485_OK = 1U << 1,
+    STATUS_WATER_SIMULATED = 1U << 2
 };
 
 struct IMUState {
@@ -90,6 +102,31 @@ static IMUState imu_state;
 static portMUX_TYPE state_mux = portMUX_INITIALIZER_UNLOCKED;
 static float water_level = 0.0f;
 static bool rs485_valid = false;
+static float full_tank_value = FULL_TANK_VALUE;
+static float pendulum_upper_value = PENDULUM_UPPER_VALUE;
+static float empty_tank_value = EMPTY_TANK_VALUE;
+static float slosh_disable_low_pct = 5.0f;
+static float slosh_disable_low_value = FULL_TANK_VALUE * 0.05f;
+static bool s_config_valid = false;
+SemaphoreHandle_t s_ap_send_sem = nullptr;
+SemaphoreHandle_t s_ap_data_ready_sem = nullptr;
+static SemaphoreHandle_t s_spi2_mutex = nullptr;
+static SemaphoreHandle_t s_uart2_mutex = nullptr;
+
+static void provide_network_status(network_status_payload_t *status)
+{
+    if (status == nullptr) return;
+    portENTER_CRITICAL(&state_mux);
+    status->roll_deg = imu_state.roll;
+    status->pitch_deg = imu_state.pitch;
+    status->lateral_accel_m_s2 = imu_state.ay;
+    status->water_level = CISTERNA_TEST_MODE ? CISTERNA_TEST_VALUE : water_level;
+    if (imu_state.valid) status->flags |= NETWORK_FLAG_IMU_OK;
+    if (CISTERNA_TEST_MODE || rs485_valid) status->flags |= NETWORK_FLAG_WATER_OK;
+    if (CISTERNA_TEST_MODE) status->flags |= NETWORK_FLAG_WATER_SIMULATED;
+    if (s_config_valid) status->flags |= NETWORK_FLAG_CONFIG_VALID;
+    portEXIT_CRITICAL(&state_mux);
+}
 
 enum class TankModel : uint8_t {
     Solid,
@@ -145,24 +182,70 @@ static void initialize_sensor_relay()
 
 static TankModel model_for_level(float level, TankModel previous)
 {
-    if (previous == TankModel::Solid && level > EMPTY_TANK_VALUE &&
-        level < PENDULUM_UPPER_VALUE) {
+    if (previous == TankModel::Solid && level > empty_tank_value &&
+        level < pendulum_upper_value) {
         return TankModel::Pendulum;
     }
     if (previous == TankModel::Pendulum &&
-        level <= (EMPTY_TANK_VALUE - LEVEL_HYSTERESIS)) {
+        level <= slosh_disable_low_value) {
         return TankModel::Solid;
     }
-    if (previous == TankModel::Pendulum && level >= PENDULUM_UPPER_VALUE) {
+    if (previous == TankModel::Pendulum && level >= pendulum_upper_value) {
         return TankModel::Solid;
     }
-    return (level > EMPTY_TANK_VALUE && level < PENDULUM_UPPER_VALUE)
+    return (level > empty_tank_value && level < pendulum_upper_value)
                ? TankModel::Pendulum
                : TankModel::Solid;
 }
 
+extern "C" void network_apply_tank_config(const network_tank_config_payload_t *config)
+{
+    if (config == nullptr ||
+        config->config_version != NETWORK_TANK_CONFIG_VERSION ||
+        !std::isfinite(config->full_tank_value) ||
+        !std::isfinite(config->semi_axis_a_m) ||
+        !std::isfinite(config->semi_axis_b_m) ||
+        !std::isfinite(config->tank_length_m) ||
+        !std::isfinite(config->slosh_enable_pct) ||
+        !std::isfinite(config->slosh_disable_low_pct) ||
+        !std::isfinite(config->slosh_disable_high_pct) ||
+        config->full_tank_value <= 0.0f ||
+        config->semi_axis_a_m <= 0.0f ||
+        config->semi_axis_b_m <= 0.0f ||
+        config->tank_length_m <= 0.0f ||
+        config->slosh_enable_pct < 0.0f ||
+        config->slosh_enable_pct > 100.0f ||
+        config->slosh_disable_low_pct < 0.0f ||
+        config->slosh_disable_high_pct <= config->slosh_disable_low_pct ||
+        config->slosh_disable_high_pct > 100.0f) {
+        ESP_LOGW(TAG, "Configuracion de cisterna invalida");
+        return;
+    }
+
+    portENTER_CRITICAL(&state_mux);
+    full_tank_value = config->full_tank_value;
+    pendulum_upper_value = full_tank_value * config->slosh_disable_high_pct / 100.0f;
+    empty_tank_value = full_tank_value * config->slosh_enable_pct / 100.0f;
+    slosh_disable_low_pct = config->slosh_disable_low_pct;
+    slosh_disable_low_value = full_tank_value * slosh_disable_low_pct / 100.0f;
+    s_config_valid = true;
+    tank_model = model_for_level(water_level, tank_model);
+    portEXIT_CRITICAL(&state_mux);
+
+    ESP_LOGI(TAG,
+             "Medidas 0x2D actualizadas: full=%.2f, 75%%=%.2f, 10%%=%.2f",
+             full_tank_value, pendulum_upper_value, empty_tank_value);
+}
+
 static bool read_modbus_level(float& level)
 {
+    if (s_uart2_mutex == nullptr) {
+        return false;
+    }
+    if (xSemaphoreTake(s_uart2_mutex, pdMS_TO_TICKS(200)) != pdTRUE) {
+        return false;
+    }
+
     const uint8_t request[] = {MODBUS_SLAVE_ADDRESS, 0x03, static_cast<uint8_t>(MODBUS_LEVEL_REGISTER >> 8),
                                 static_cast<uint8_t>(MODBUS_LEVEL_REGISTER), 0x00, 0x01};
     uint8_t request_frame[sizeof(request) + 2] = {};
@@ -173,6 +256,7 @@ static bool read_modbus_level(float& level)
 
     uart_flush_input(RS485_UART);
     if (uart_write_bytes(RS485_UART, request_frame, sizeof(request_frame)) != sizeof(request_frame)) {
+        xSemaphoreGive(s_uart2_mutex);
         return false;
     }
 
@@ -187,14 +271,17 @@ static bool read_modbus_level(float& level)
         }
     }
     if (received != sizeof(frame) || frame[0] != MODBUS_SLAVE_ADDRESS || frame[1] != 0x03 || frame[2] != 0x02) {
+        xSemaphoreGive(s_uart2_mutex);
         return false;
     }
     const uint16_t received_crc = static_cast<uint16_t>(frame[5]) |
                                   static_cast<uint16_t>(frame[6] << 8);
     if (modbus_crc16(frame, 5) != received_crc) {
+        xSemaphoreGive(s_uart2_mutex);
         return false;
     }
     level = static_cast<float>((static_cast<uint16_t>(frame[3]) << 8) | frame[4]);
+    xSemaphoreGive(s_uart2_mutex);
     return true;
 }
 
@@ -204,6 +291,10 @@ static void update_imu(BNO08x* imu, IMUState& state)
         return;
     }
     bool got_data = false;
+    if (s_spi2_mutex == nullptr ||
+        xSemaphoreTake(s_spi2_mutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+        return;
+    }
     if (imu->data_available()) {
         portENTER_CRITICAL(&state_mux);
         if (imu->rpt.rv_game.has_new_data()) {
@@ -222,12 +313,19 @@ static void update_imu(BNO08x* imu, IMUState& state)
         }
         portEXIT_CRITICAL(&state_mux);
     }
+    xSemaphoreGive(s_spi2_mutex);
 }
 
 static void sensor_task(void*)
 {
     while (true) {
         update_imu(imu1, imu_state);
+        portENTER_CRITICAL(&state_mux);
+        const bool valid = imu_state.valid;
+        portEXIT_CRITICAL(&state_mux);
+        if (valid && s_ap_data_ready_sem != nullptr) {
+            xSemaphoreGive(s_ap_data_ready_sem);
+        }
         vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
@@ -240,27 +338,37 @@ static void rs485_task(void*)
 
         while ((xTaskGetTickCount() - window_start) < pdMS_TO_TICKS(SENSOR_ON_TIME_MS)) {
             float level = 0.0f;
-            const bool ok = read_modbus_level(level);
+            const bool ok = CISTERNA_TEST_MODE ?
+                (level = CISTERNA_TEST_VALUE, true) : read_modbus_level(level);
+            bool model_changed = false;
+            TankModel reported_model = tank_model;
             portENTER_CRITICAL(&state_mux);
             if (ok) {
                 water_level = level;
                 const TankModel next_model = model_for_level(level, tank_model);
                 if (next_model != tank_model) {
-                    ESP_LOGI(TAG, "Modelo del tanque: %s",
-                             next_model == TankModel::Solid ? "solido" : "pendulo");
+                    model_changed = true;
                 }
                 tank_model = next_model;
+                reported_model = tank_model;
             }
             rs485_valid = ok;
             portEXIT_CRITICAL(&state_mux);
 
+            if (model_changed) {
+                ESP_LOGI(TAG, "Modelo del tanque: %s",
+                         reported_model == TankModel::Solid ? "solido" : "pendulo");
+            }
             if (ok) {
                 ESP_LOGI(TAG, "Nivel=%.0f (lleno=%.0f, 75%%~%.0f, 10%%~%.0f), modelo=%s",
-                         level, FULL_TANK_VALUE, PENDULUM_UPPER_VALUE,
-                         EMPTY_TANK_VALUE,
-                         tank_model == TankModel::Solid ? "solido" : "pendulo");
+                         level, full_tank_value, pendulum_upper_value,
+                         empty_tank_value,
+                         reported_model == TankModel::Solid ? "solido" : "pendulo");
             } else {
                 ESP_LOGW(TAG, "No se pudo leer el sensor de agua");
+            }
+            if (ok && s_ap_data_ready_sem != nullptr) {
+                xSemaphoreGive(s_ap_data_ready_sem);
             }
             vTaskDelay(pdMS_TO_TICKS(MODBUS_POLL_PERIOD_MS));
         }
@@ -284,6 +392,9 @@ static void esp_now_task(void*)
         const bool imu1_ok = imu_state.valid && (now_us - imu_state.last_update_us < 500000);
         payload.sensor_status_flags = (imu1_ok ? STATUS_IMU1_OK : 0) |
                                       (rs485_valid ? STATUS_RS485_OK : 0);
+        if (CISTERNA_TEST_MODE) {
+            payload.sensor_status_flags |= STATUS_WATER_SIMULATED;
+        }
         portEXIT_CRITICAL(&state_mux);
         if (++log_counter % 100U == 0U) {
             ESP_LOGI(TAG,
@@ -318,10 +429,17 @@ static void initialize_esp_now()
 {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_t *sta_netif = esp_netif_create_default_wifi_sta();
     wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&wifi_config));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
+    if (sta_netif != nullptr) {
+        esp_err_t dhcp_result = esp_netif_dhcpc_start(sta_netif);
+        if (dhcp_result != ESP_OK && dhcp_result != ESP_ERR_INVALID_STATE) {
+            ESP_ERROR_CHECK(dhcp_result);
+        }
+    }
     ESP_ERROR_CHECK(esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE));
     ESP_ERROR_CHECK(esp_now_init());
     ESP_ERROR_CHECK(esp_now_register_send_cb(esp_now_send_callback));
@@ -362,9 +480,19 @@ extern "C" void app_main(void)
     initialize_esp_now();
     initialize_sensor_relay();
 
+    s_spi2_mutex = xSemaphoreCreateMutex();
+    s_uart2_mutex = xSemaphoreCreateMutex();
+    s_ap_data_ready_sem = xSemaphoreCreateBinary();
+    s_ap_send_sem = s_ap_data_ready_sem;
+    if (s_spi2_mutex == nullptr || s_uart2_mutex == nullptr || s_ap_data_ready_sem == nullptr) {
+        ESP_LOGE(TAG, "No se pudieron crear los mutexes o el semaforo de envio");
+        return;
+    }
+
     xTaskCreate(sensor_task, "sensor_task", 8192, nullptr, 5, nullptr);
     xTaskCreate(rs485_task, "rs485_task", 4096, nullptr, 5, nullptr);
     xTaskCreate(esp_now_task, "esp_now_task", 4096, nullptr, 4, nullptr);
+    ESP_ERROR_CHECK(network_client_start(NETWORK_NODE_SLAVE, provide_network_status));
     ESP_LOGI(TAG, "Nodo Tanque operativo; payload ESP-NOW=%u bytes", static_cast<unsigned>(sizeof(TankPayload)));
 }
 

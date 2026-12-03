@@ -19,6 +19,11 @@ typedef struct {
     float value;
 } ltr_result_t;
 
+typedef struct {
+    float bank_angle_rad;
+    float low_pass_state_rad;
+} bank_estimator_t;
+
 /*
  * Calculates signed Load Transfer Ratio using the model from the specification:
  *
@@ -37,3 +42,18 @@ bool ltr_max_safe_lateral_accel(const ltr_config_t *config,
                                float roll_deg,
                                float ltr_limit,
                                float *max_accel_m_s2);
+
+bool ltr_estimate_bank_angle(float vx_mps,
+                             float yaw_rate_rps,
+                             float ay_mps2,
+                             bool speed_valid,
+                             float dt_s,
+                             bank_estimator_t *state);
+
+bool ltr_calculate_dynamic(const ltr_config_t *config,
+                           float roll_deg,
+                           float lateral_accel_m_s2,
+                           float chassis_moment_Nm,
+                           float slosh_moment_Nm,
+                           float total_mass_kg,
+                           ltr_result_t *result);

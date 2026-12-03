@@ -9,6 +9,10 @@ typedef struct {
     float pitch_deg;
     float lateral_accel_m_s2;
     float ltr;
+    float ltr_static;
+    float ltr_dynamic;
+    float bank_angle_deg;
+    float suspension_roll_deg;
     float pitch_ltr;
     float predicted_pitch_ltr;
     float water_level_cm;
