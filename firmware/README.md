@@ -1,4 +1,4 @@
-# Firmware de producción — VF
+# Firmware de producción
 
 Esta carpeta agrupa las aplicaciones activas del sistema, desarrolladas con
 **ESP-IDF 5.5.2**:
@@ -10,8 +10,8 @@ Esta carpeta agrupa las aplicaciones activas del sistema, desarrolladas con
 
 Master y Slave intercambian por ESP-NOW `TankPayload`, una estructura binaria
 empaquetada de 17 bytes. Slave lee el nivel del tanque por RS-485/Modbus RTU.
-Consulta [`../../docs/protocolos/`](../../docs/protocolos/README.md) y
-[`../../hardware/`](../../hardware/README.md) antes de cambiar el protocolo o
+Consulta [`../docs/protocolos/`](../docs/protocolos/README.md) y
+[`../hardware/`](../hardware/README.md) antes de cambiar el protocolo o
 el cableado.
 
 Cada proyecto se compila por separado desde su propia carpeta. No compartas

@@ -12,6 +12,6 @@ y no sustituyen las aplicaciones activas de producción.
 - [`Resultado/herramientas/`](Resultado/herramientas/README.md): utilidades de
   análisis.
 
-El firmware activo está en [`firmware/VF/`](../../firmware/VF/). Conserva cada
+El firmware activo está directamente en [`firmware/`](../../firmware/README.md). Conserva cada
 registro original junto a la prueba, indica la versión de firmware y no
 sobrescribas los datos de sesiones anteriores.

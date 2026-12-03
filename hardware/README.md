@@ -57,7 +57,7 @@ longitud y condiciones reales del montaje.
 | GPS6MV2, UART2 | RX del ESP32 | 18 |
 
 El GPS está configurado a 9600 baudios; el TX del ESP32 no se usa. Consulta
-[`firmware/VF/MasterEsp/README.md`](../firmware/VF/MasterEsp/README.md).
+[`firmware/MasterEsp/README.md`](../firmware/MasterEsp/README.md).
 
 ### SlaveEsp — ESP32-S3
 
@@ -70,7 +70,7 @@ El GPS está configurado a 9600 baudios; el TX del ESP32 no se usa. Consulta
 
 RS-485/Modbus RTU está configurado a 9600 baudios, 8N1, dirección 1 y lectura
 del registro `0x0004`. Consulta
-[`firmware/VF/SlaveEsp/README.md`](../firmware/VF/SlaveEsp/README.md).
+[`firmware/SlaveEsp/README.md`](../firmware/SlaveEsp/README.md).
 
 ## Diagramas y antecedentes
 

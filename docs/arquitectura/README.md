@@ -4,7 +4,7 @@ La arquitectura de producción se organiza en dos nodos ESP32-S3 y servicios
 locales. MasterEsp adquiere datos de cabina y recibe el paquete del nodo de
 cisterna; SlaveEsp lee su IMU y el sensor de nivel; ApEsp ofrece servicios
 locales de red/telemetría. La implementación vigente está documentada en
-[`firmware/VF/`](../../firmware/VF/README.md).
+[`firmware/`](../../firmware/README.md).
 
 ```text
 BNO085 frontal ─┐

@@ -1,7 +1,7 @@
 # Protocolo compartido de red
 
 Este directorio contiene las definiciones que deben coincidir entre los nodos
-de `firmware/VF/`:
+de `firmware/`:
 
 - [`network_protocol.h`](network_protocol.h): encabezados, comandos,
   estructuras de estado, banderas y funciones de codificación/validación para
@@ -15,4 +15,4 @@ ESP-NOW entre Master y Slave se declara en
 conservar su tamaño de 17 bytes.
 
 Al modificar una estructura o constante compartida, compila ApEsp, MasterEsp y
-SlaveEsp y actualiza [`docs/protocolos/`](../../../docs/protocolos/README.md).
+SlaveEsp y actualiza [`docs/protocolos/`](../../docs/protocolos/README.md).

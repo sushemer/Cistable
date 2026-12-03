@@ -34,4 +34,4 @@ validación de sensores ni certifica una condición segura.
 La dependencia LVGL y el driver ST7796S se declaran en
 [`../../idf_component.yml`](../../idf_component.yml) y en el CMake del
 componente principal. Compila desde
-[`firmware/VF/MasterEsp/`](../../../README.md) con ESP-IDF 5.5.2.
+[`firmware/MasterEsp/`](../../../README.md) con ESP-IDF 5.5.2.

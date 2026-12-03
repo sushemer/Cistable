@@ -2,9 +2,9 @@
 
 Este registro consolida las decisiones y su evolución a partir de los talleres
 y reportes del proyecto. Los documentos de Drive describen distintas etapas:
-cuando una propuesta histórica difiera de la implementación, la arquitectura
-vigente se consulta en [`firmware/VF/`](../../firmware/VF/), sin reinterpretar
-el código desde los diagramas.
+cuando una propuesta histórica difiera de la implementación, prevalece la
+arquitectura vigente en [`firmware/`](../../firmware/README.md), sin
+reinterpretar el código desde los diagramas.
 
 ## ADR-001: procesamiento local sin dependencia de nube
 
@@ -29,7 +29,7 @@ será complementaria y no bloqueará la función local.
 
 ## ADR-002: dos nodos y enlace ESP-NOW entre cabina y cisterna
 
-- **Estado:** vigente en la arquitectura de `VF/`.
+- **Estado:** vigente en la arquitectura de producción.
 - **Antecedentes:** evolución de las alternativas de los talleres 4 y 5 a la
   arquitectura distribuida del taller 8 y la prueba de ESP-NOW documentada en
   Drive.
@@ -108,8 +108,8 @@ El taller 8 contiene una asignación preliminar de pines que no coincide en
 todas las señales con el firmware actual. En particular, no se debe inferir
 que SlaveEsp utilice `SPI3_HOST`: su README vigente describe SPI2 para la IMU.
 Consulta los mapas actuales en
-[`MasterEsp/README.md`](../../firmware/VF/MasterEsp/README.md) y
-[`SlaveEsp/README.md`](../../firmware/VF/SlaveEsp/README.md).
+[`MasterEsp/README.md`](../../firmware/MasterEsp/README.md) y
+[`SlaveEsp/README.md`](../../firmware/SlaveEsp/README.md).
 
 ## ADR-005: alimentación automotriz y selección de conductores
 

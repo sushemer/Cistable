@@ -2,7 +2,7 @@
 
 Esta carpeta contiene antecedentes, decisiones y descripciones transversales.
 Para el comportamiento exacto del firmware prevalece la documentación de
-[`firmware/VF/`](../firmware/VF/README.md).
+[`firmware/`](../firmware/README.md) y de cada proyecto activo.
 
 - [`GUIA_USO_REPOSITORIO.md`](GUIA_USO_REPOSITORIO.md): ramas, revisión y
   contribuciones.

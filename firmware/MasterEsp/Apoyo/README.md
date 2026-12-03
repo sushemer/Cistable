@@ -30,6 +30,6 @@ idf.py build
 
 El `CMakeLists.txt` del proyecto busca primero el driver en
 `Apoyo/components/esp32_BNO08x/` y, si no está, lo busca en el submódulo
-`../../Apoyo/esp32_BNO08x/` relativo a la carpeta `MasterEsp`. Si faltan ambos,
+`../Apoyo/esp32_BNO08x/` relativo a la carpeta `MasterEsp`. Si faltan ambos,
 inicializa los submódulos del repositorio desde su raíz y comprueba que exista
 el `CMakeLists.txt` del driver.
