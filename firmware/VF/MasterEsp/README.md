@@ -205,7 +205,7 @@ Para cambiar opciones de ESP-IDF:
 idf.py menuconfig
 ```
 
-El archivo [`sdkconfig`](sdkconfig) es generado por ESP-IDF; preferir `menuconfig` en vez de editarlo a mano.
+El archivo `sdkconfig` es generado por ESP-IDF; preferir `menuconfig` en vez de editarlo a mano.
 
 ## 8. Cómo modificar el sistema
 

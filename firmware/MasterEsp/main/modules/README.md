@@ -1,10 +1,6 @@
-# Módulos del master
+# Módulos de la versión histórica de MasterEsp
 
-Cada módulo toma lecturas o las presenta; app_main coordina los dispositivos y el enlace:
-
-- gps/: parser, UART y validación reutilizados de la prueba 02.
-- display/: puerto ST7796S/LVGL basado en la prueba de pantalla y vista de telemetría.
-- imu/: configura el BNO085 frontal y publica sus muestras tipadas desde el componente común.
-- app_main.c: coordina GPS, pantalla y ESP-NOW; emite MASTERDATA cada segundo para el registrador futuro.
-
-Las IMU se registran de forma independiente, sin fusión ni detección de volcadura. La pantalla de referencia se documentó con ESP-IDF 6.1, por lo que debe verificarse con la versión local antes de usarla.
+Este directorio pertenece a una iteración anterior y se conserva como
+referencia. La documentación de módulos vigente, sincronizada con el firmware
+de producción ESP-IDF 5.5.2, está en
+[`firmware/VF/MasterEsp/main/modules/`](../../../VF/MasterEsp/main/modules/README.md).

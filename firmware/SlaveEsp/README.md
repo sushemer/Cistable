@@ -1,5 +1,9 @@
 # SlaveEsp para ESP32-S3
 
+> **Versión histórica:** este proyecto se conserva para consulta y pruebas. El
+> firmware de producción vigente está en
+> [`firmware/VF/SlaveEsp/`](../VF/SlaveEsp/README.md).
+
 Firmware trasero: lee una BNO085 por SPI, consulta el sensor de agua por RS485
 y transmite el paquete `TankPayload` por ESP-NOW.
 

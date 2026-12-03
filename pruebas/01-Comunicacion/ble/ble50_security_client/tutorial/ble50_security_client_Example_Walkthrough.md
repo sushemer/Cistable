@@ -144,4 +144,11 @@ case ESP_GAP_BLE_AUTH_CMPL_EVT: {
 
 ## Conclusion
 
-In this document, a review of the security aspects of the BLE5.0 GATT Client has been realized. BLE security encompasses Pairing, Bonding and Encryption. In order to establish a secure link between a central and a peripheral device, the local privacy of the GATT client is set, which allows the BLE stack to set necessary security parameters automatically without the need of additional user configuration. The combination of features and capabilities of the peer devices results in the selection of the appropriate pairing method which the BLE stack then executes. Immediately, the required keys are generated and exchanged and the encryption of subsequent messages is started using the AES-128 engine. These steps trigger different events that are managed by the GATT and GAP event handlers which can be used to print useful information such as the types of keys exchanged and the pairing status. The rest of the security GATT client functionality such as registering for notifications of characteristics is implemented in the same way as in [Periodic Sync Example Walkthrough](../../periodic_sync/tutorial/Periodic_Sync_Example_Walkthrough.md).
+Este documento revisa aspectos de seguridad del cliente BLE 5.0 GATT:
+emparejamiento, vinculación y cifrado. La privacidad local permite que la pila
+BLE negocie los parámetros con el periférico; el método de emparejamiento
+depende de las capacidades de ambos dispositivos. Durante el proceso se
+generan e intercambian claves y se habilita el cifrado AES-128. Los eventos de
+GATT y GAP informan sobre las claves y el resultado del emparejamiento. Las
+notificaciones de características también se gestionan mediante los callbacks
+GATT y GAP.

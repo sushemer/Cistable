@@ -1,5 +1,9 @@
 # MasterEsp para ESP32-S3 con registro microSD
 
+> **Versión histórica:** este proyecto se conserva para consulta y pruebas. El
+> firmware de producción vigente está en
+> [`firmware/VF/MasterEsp/`](../VF/MasterEsp/README.md).
+
 Base: proyecto `firmware/MasterEsp` del compañero De la Peña en la rama `Twig`,
 
 El Master lee la IMU frontal, recibe la IMU trasera y el agua por ESP-NOW,

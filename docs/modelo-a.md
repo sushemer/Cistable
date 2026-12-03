@@ -13,7 +13,7 @@ la inspección corresponde a estos snapshots, no se afirma actualidad remota:
 | Fuente | Referencia y archivo |
 |---|---|
 | LTR | `origin/Twig` (`43b8de042226646cc1437fd9448c62ada610e32e`), `firmware/base/main/main.c` y `main/CMakeLists.txt` |
-| Agua real | misma referencia, `sensores/agua/RS485-Agua/main/main.c` y `main/CMakeLists.txt` |
+| Agua real | misma referencia, `pruebas/02-Dispositivos/prototipos-historicos/sensores/agua/RS485-Agua/main/main.c` y su `main/CMakeLists.txt` |
 | IMU SPI | `origin/Pruebas-Gael` (`2bb43a8006bdd84b54c624ee022a46c042426a15`), `firmware/esp32-trasero/ESP-CISTERNA/main/main.cpp` y `main/CMakeLists.txt` |
 | Prueba de dos IMU SPI | misma referencia, `firmware/esp32-trasero/TEST esp Cisterna en C++/main/main.cpp` |
 | Prueba de dos IMU I2C | misma referencia, `firmware/esp32-trasero/TEST esp cisterna en C/main/main.c` |

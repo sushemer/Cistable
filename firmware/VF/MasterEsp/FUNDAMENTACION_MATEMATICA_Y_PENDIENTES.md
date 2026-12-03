@@ -68,7 +68,7 @@ longitud fija de 0.50/1.00 m represente la cisterna. Esos son pendientes de iden
 
 ### 3.1 LTR, compensación gravitacional y umbrales
 
-En [`ltr_module.c`](C:/Users/gaela/OneDrive/Documentos/Embebidos%202/Proyecto/Version%20Fundamentada/MasterEsp/main/modules/ltr/ltr_module.c)
+En [`ltr_module.c`](main/modules/ltr/ltr_module.c)
 la función `ltr_calculate` convierte roll a radianes y calcula:
 
 ```text
@@ -81,7 +81,7 @@ del sistema no vuelven a restar `g`. `ltr_max_safe_lateral_accel` despeja el mar
 un LTR objetivo y sirve para velocidad en una curva de radio `45 m`; esa velocidad es una
 envolvente estática, no una predicción de maniobra completa.
 
-En [`main.c`](C:/Users/gaela/OneDrive/Documentos/Embebidos%202/Proyecto/Version%20Fundamentada/MasterEsp/main/main.c)
+En [`main.c`](main/main.c)
 las constantes por defecto son: trocha `1.60 m`, batalla `3.80 m`, masa `5443 kg`,
 `h_CG=1.20--1.50 m`, advertencia estática `0.35`, advertencia longitudinal `0.45`,
 crítico `0.80`, radio `45 m`. La altura se interpola con el porcentaje de volumen

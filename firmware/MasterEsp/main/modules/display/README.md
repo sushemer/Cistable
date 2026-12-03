@@ -1,5 +1,6 @@
-# Pantalla del master
+# Pantalla de la versión histórica de MasterEsp
 
-display_port.c parte del puerto ST7796S/LVGL usado en la prueba Pantalla_Interfaz. interface.c presenta velocidad GPS, estado del fix y datos recibidos; no incluye la interfaz ni cálculos de riesgo anteriores.
-
-Los pines conservan los del ejemplo: SCLK 18, MOSI 19, CS 4, DC 21 y RST 22. Ajustarlos en display_port.c al cableado real y verificar que no choquen con el bus de la IMU. La referencia documenta ESP-IDF 6.1; esta integración requiere compilarse con la versión local antes de conectar.
+Este módulo forma parte de una iteración anterior y sus pines pueden diferir
+del cableado vigente. Consulta la documentación de la pantalla en
+[`firmware/VF/MasterEsp/main/modules/display/`](../../../../VF/MasterEsp/main/modules/display/README.md)
+antes de conectar el hardware de producción.

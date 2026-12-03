@@ -21,10 +21,10 @@ El consolidado `analisis/prueba_03_resultados.xlsx` mantiene los datos de entrad
 ## Prueba estática
 
 1. Conecte el GPS por UART2 (TX del GPS a GPIO16 del ESP32; RX del GPS a GPIO17, opcional si solo se recibe) y la BNO085 por SPI según el cableado de `firmware/README.md`.
-2. Abra PowerShell y sitúese en la carpeta `GPS6MV2` del repositorio:
+2. Abra PowerShell en la raíz del repositorio y ejecute:
 
    ```powershell
-   cd "C:\Users\SUSHEMER\OneDrive\Documentos\GitHub\Bomb\Cistable\pruebas\02-Dispositivos\GPS6MV2"
+   Set-Location .\pruebas\02-Dispositivos\GPS6MV2
    py -m pip install pyserial openpyxl
    ```
 
