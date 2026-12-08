@@ -22,8 +22,14 @@ empaquetada y debe medir exactamente **17 bytes**:
 | 16 | 1 byte | `sensor_status_flags` | Estado de IMU, RS-485 y simulación. |
 
 Los cuatro primeros campos son `float` de 32 bits. Las banderas actuales son:
-bit 0, IMU del Slave válida; bit 1, última lectura RS-485 válida; bit 2, nivel
-simulado. El canal configurado es 1 y el Slave transmite cada 20 ms. Los dos
+
+| Máscara | Bit | Símbolo | Significado |
+|---:|---:|---|---|
+| `0x01` | 0 | `STATUS_IMU2_OK` en Master (`STATUS_IMU1_OK` en Slave) | IMU del Slave válida y actualizada. |
+| `0x02` | 1 | `STATUS_RS485_OK` | Última lectura del sensor de nivel por RS-485 válida. |
+| `0x04` | 2 | `STATUS_WATER_SIMULATED` | Nivel generado por `WATER_SENSOR_TEST_MODE`, no por una lectura física. |
+
+El canal configurado es 1 y el Slave transmite cada 20 ms. Los dos
 firmwares deben conservar el mismo orden, tipos, unidades y empaquetado. El
 `sdkconfig` vigente del Slave selecciona ESP32 clásico; su mapa de pines está
 en [`SlaveEsp/`](../../firmware/SlaveEsp/).

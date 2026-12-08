@@ -59,17 +59,23 @@ longitud y condiciones reales del montaje.
 El GPS está configurado a 9600 baudios; el TX del ESP32 no se usa. Consulta
 [`firmware/MasterEsp/README.md`](../firmware/MasterEsp).
 
-### SlaveEsp — ESP32-S3
+### SlaveEsp — ESP32 clásico (`esp32`)
+
+El `sdkconfig` activo de `firmware/SlaveEsp/` selecciona ESP32 clásico.
+`main/main.cpp` conserva un bloque alternativo comentado para ESP32-S3; esos
+pines no son los que usa la compilación vigente.
 
 | Periférico | Señal | GPIO |
 |---|---|---:|
-| BNO08x, SPI2 | MOSI / MISO / SCLK | 3 / 16 / 15 |
-| BNO08x | CS / HINT / RESET | 10 / 11 / 12 |
+| BNO08x, SPI2 | MOSI / MISO / SCLK | 33 / 25 / 26 |
+| BNO08x | CS / HINT / RST | 32 / 22 / 23 |
+| microSD de calibración, SPI3 | MISO / MOSI / SCLK / CS | 13 / 12 / 14 / 27 |
 | RS-485, UART2 | TX / RX | 17 / 18 |
 | Relé del sensor de nivel | Control activo en nivel alto | 4 |
 
-RS-485/Modbus RTU está configurado a 9600 baudios, 8N1, dirección 1 y lectura
-del registro `0x0004`. Consulta
+La BNO08x usa `SPI2_HOST` y la microSD `SPI3_HOST`, a 4 MHz para la tarjeta.
+RS-485/Modbus RTU usa `UART2`, 9600 baudios, 8N1, dirección 1 y lectura del
+registro `0x0004`. Consulta
 [`firmware/SlaveEsp/README.md`](../firmware/SlaveEsp).
 
 ## Diagramas y antecedentes

@@ -34,7 +34,13 @@ replica en la implementación activa de
 [`SlaveEsp/main/main.cpp`](../SlaveEsp/main/main.cpp). Tiene **17 bytes**:
 cuatro `float` de 32 bits (`roll_1`, `pitch_1`, `ay_1`, `water_level`) y un
 byte `sensor_status_flags`. Los dos extremos deben mantener el mismo orden,
-unidades y empaquetado.
+unidades y empaquetado. Sus banderas son:
+
+| Máscara | Símbolo | Significado |
+|---:|---|---|
+| `0x01` | `STATUS_IMU2_OK` en Master / `STATUS_IMU1_OK` en Slave | IMU del Slave válida. |
+| `0x02` | `STATUS_RS485_OK` | Lectura RS-485 válida. |
+| `0x04` | `STATUS_WATER_SIMULATED` | Nivel simulado por `WATER_SENSOR_TEST_MODE`. |
 
 ## Protocolo auxiliar de telemetría local
 

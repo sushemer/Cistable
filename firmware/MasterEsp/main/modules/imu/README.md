@@ -1,18 +1,40 @@
-# IMU frontal del master
+# IMU frontal de MasterEsp
 
-`imu_module.cpp` implementa `imu_module_start()` para configurar e iniciar la BNO085 frontal y `imu_module_get_sample()` para copiar su muestra más reciente. El componente común `imu_bno085` inicializa el driver C++, habilita orientación, aceleración lineal y giro, y los publica desde una tarea de lectura. No calcula LTR ni hace tare; `main.c` consume una copia de la aceleración lineal para la fusión experimental de velocidad GPS, sin cambiar las muestras publicadas por el módulo.
+Este módulo adapta el driver compartido `imu_bno085` para iniciar la BNO085
+frontal del nodo Master y copiar su muestra más reciente. No calcula LTR ni
+realiza el tare; `main/main.c` consume los datos para la fusión GPS/IMU y el
+cálculo de telemetría.
 
-| Dato | Unidad |
-|---|---|
-| Roll, pitch, yaw (Game Rotation Vector) | grados |
-| Aceleración lineal | m/s² |
-| Giro calibrado | rad/s |
-| sample_time_us | tiempo monotónico local de recepción |
+## Conexiones activas
 
-Se solicita un reporte cada 10 ms (100 Hz). La lectura se marca fuera de línea si pasan más de 500 ms sin una muestra nueva.
+La BNO085 utiliza un bus SPI independiente, `SPI3_HOST`, a 3 MHz:
 
-Pines anteriores para DevKit V1: SPI3, MOSI 13, MISO 34, SCLK 14, CS 25, HINT 26 y RESET 27. Se conservan comentados en `imu_module.cpp` como referencia.
+| Señal | GPIO |
+|---|---:|
+| MOSI | 6 |
+| MISO | 7 |
+| SCLK | 5 |
+| CS | 4 |
+| INT/HINT | 15 |
+| RESET | 16 |
 
-Pines activos del nuevo cableado del master: SPI3, MOSI 11, MISO 13, SCLK 12, CS 14, HINT 6 y RESET 5. El bus SPI3 se mantiene separado del SPI2 de la pantalla.
+Conecta `PS0` y `PS1` a nivel alto para seleccionar SPI. Estos pines
+corresponden al cableado activo en
+[`imu_module.cpp`](imu_module.cpp), no a los pines comentados de pruebas
+anteriores.
 
-Configuración física obligatoria de la BNO085: conectar `PS0=1` y `PS1=1` a `VCC` para seleccionar el modo SPI. Verificar también que CS, HINT y RESET compartan tierra con el ESP32.
+## Funcionamiento
+
+- `imu_module_start()` crea el mutex del módulo, configura el bus y arranca el
+  driver BNO085.
+- El periodo de reporte configurado es **20 ms** (50 Hz); el servicio del
+  driver se ejecuta cada **2 ms**.
+- `imu_module_get_sample()` devuelve una copia protegida de la última muestra,
+  que contiene orientación, aceleración lineal y velocidad angular cuando
+  están disponibles.
+- El módulo publica datos; la lógica de LTR y las decisiones de presentación
+  pertenecen a los módulos de cálculo y a `main/main.c`.
+
+El proyecto utiliza ESP-IDF **5.5.2**. Al cambiar un GPIO o el periodo,
+actualiza el cableado, recompila y valida la muestra en los logs antes de
+probar el cálculo de riesgo.

@@ -138,8 +138,10 @@ Cada trama ESP-NOW válida debe tener exactamente `sizeof(TankPayload)` bytes: a
 
 Flags definidos en [`main/tank_payload.h`](main/tank_payload.h):
 
-- `STATUS_IMU2_OK` (`bit 0`): la IMU trasera está disponible.
-- `STATUS_RS485_OK` (`bit 1`): la lectura del sensor de agua por RS485 es válida.
+- `STATUS_IMU2_OK` (`0x01`, bit 0): la IMU del Slave está válida.
+- `STATUS_RS485_OK` (`0x02`, bit 1): la última lectura RS-485 es válida.
+- `STATUS_WATER_SIMULATED` (`0x04`, bit 2): el nivel se simuló con
+  `WATER_SENSOR_TEST_MODE`; no representa una lectura física del sensor.
 
 El canal ESP-NOW está fijado a `1` en `main.c` (`ESPNOW_CHANNEL`). El master registra su MAC al arrancar. El tiempo máximo aceptado sin recibir datos del esclavo es de tres segundos (`SENSOR_TIMEOUT_US`).
 
