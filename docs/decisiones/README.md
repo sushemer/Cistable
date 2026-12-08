@@ -3,7 +3,7 @@
 Este registro consolida las decisiones y su evolución a partir de los talleres
 y reportes del proyecto. Los documentos de Drive describen distintas etapas:
 cuando una propuesta histórica difiera de la implementación, prevalece la
-arquitectura vigente en [`firmware/`](../../firmware/README.md), sin
+arquitectura vigente en [`firmware/`](../../firmware), sin
 reinterpretar el código desde los diagramas.
 
 ## ADR-001: procesamiento local sin dependencia de nube
@@ -54,7 +54,7 @@ implementación actual mide **17 bytes**. Algunos documentos y diagramas del
 respaldo muestran paquetes anteriores de 29 bytes, dos IMU traseras u otras
 configuraciones. Esos formatos son históricos y no deben usarse para modificar
 el firmware vigente. Antes de cambiar el protocolo, contrasta
-[`docs/protocolos/`](../protocolos/README.md) con los dos extremos actuales.
+[`docs/protocolos/`](../protocolos) con los dos extremos actuales.
 
 ## ADR-003: ESP32-S3 en lugar del ESP32 clásico o Raspberry Pi 5
 
@@ -108,8 +108,8 @@ El taller 8 contiene una asignación preliminar de pines que no coincide en
 todas las señales con el firmware actual. En particular, no se debe inferir
 que SlaveEsp utilice `SPI3_HOST`: su README vigente describe SPI2 para la IMU.
 Consulta los mapas actuales en
-[`MasterEsp/README.md`](../../firmware/MasterEsp/README.md) y
-[`SlaveEsp/README.md`](../../firmware/SlaveEsp/README.md).
+[`MasterEsp/README.md`](../../firmware/MasterEsp) y
+[`SlaveEsp/README.md`](../../firmware/SlaveEsp).
 
 ## ADR-005: alimentación automotriz y selección de conductores
 
@@ -157,7 +157,7 @@ Este historial sintetiza antecedentes de Taller 4 (alternativas), Taller 5
 (prueba de concepto), Taller 8 (arquitectura), la comparativa de ESP32, los
 reportes de cables y alimentación y la hoja de medidas de Fire Car. Los
 diagramas de arquitectura se conservan en
-[`../arquitectura/`](../arquitectura/README.md) con una nota sobre las
+[`../arquitectura/`](../arquitectura) con una nota sobre las
 diferencias respecto de la implementación actual.
 
 Cuando una decisión cambie, añade su estado, fecha, evidencia y consecuencia

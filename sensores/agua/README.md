@@ -6,10 +6,10 @@ transceptor, registro, GPIO ni objetivo de ESP32.
 
 | Proyecto | Qué comprueba | Placa/cableado principal |
 |---|---|---|
-| [`ADC-agua/README.md`](ADC-agua/README.md) | Conversión de una señal de corriente 4–20 mA a nivel aproximado. | ESP32-S3, ADC1_CH6/GPIO7 y resistencia de 150 Ω. |
-| [`agua2/README.md`](agua2/README.md) | Lectura Modbus RTU del registro `0x0004`. | ESP32 clásico, UART2 TX17/RX18; requiere dirección automática del transceptor o ajuste de hardware. |
-| [`Prueba Lectura 1/README.md`](Prueba%20Lectura%201/README.md) | Captura Modbus en semidúplex del registro `0x0000`. | ESP32-S3, UART2 TX17/RX16 y RTS18 para DE/RE. |
-| [`RS485-Agua/README.md`](RS485-Agua/README.md) | Lectura Modbus RTU del registro `0x0004`, con comprobación CRC. | ESP32-S3, UART2 TX17/RX18; transceptor con control de dirección adecuado. |
+| [`ADC-agua/README.md`](ADC-agua) | Conversión de una señal de corriente 4–20 mA a nivel aproximado. | ESP32-S3, ADC1_CH6/GPIO7 y resistencia de 150 Ω. |
+| [`agua2/README.md`](agua2) | Lectura Modbus RTU del registro `0x0004`. | ESP32 clásico, UART2 TX17/RX18; requiere dirección automática del transceptor o ajuste de hardware. |
+| [`Prueba Lectura 1/README.md`](Prueba%20Lectura%201) | Captura Modbus en semidúplex del registro `0x0000`. | ESP32-S3, UART2 TX17/RX16 y RTS18 para DE/RE. |
+| [`RS485-Agua/README.md`](RS485-Agua) | Lectura Modbus RTU del registro `0x0004`, con comprobación CRC. | ESP32-S3, UART2 TX17/RX18; transceptor con control de dirección adecuado. |
 
 Los registros `0x0000` y `0x0004` son diferentes: verifica cuál utiliza tu
 modelo de sensor y no interpretes un valor crudo como centímetros sin confirmar

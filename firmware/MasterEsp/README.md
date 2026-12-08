@@ -251,6 +251,6 @@ Editar las constantes al principio de [`main/main.c`](main/main.c), documentar l
 
 Las dependencias declaradas directamente están en [`main/idf_component.yml`](main/idf_component.yml): LVGL 9.3.0 y el driver ST7796. Los componentes propios adicionales se conectan desde [`CMakeLists.txt`](CMakeLists.txt).
 
-El driver externo de BNO08x se documenta en [`Apoyo/README.md`](Apoyo/README.md). Si falta `Apoyo/components/esp32_BNO08x`, instalarlo según esas instrucciones antes de compilar.
+El driver externo de BNO08x se documenta en [`Apoyo/README.md`](Apoyo). Si falta `Apoyo/components/esp32_BNO08x`, instalarlo según esas instrucciones antes de compilar.
 
 No editar el contenido de `build/` ni de `managed_components/` para corregir el firmware. Son artefactos generados o dependencias administradas; los cambios permanentes deben hacerse en `main/`, `Apoyo/`, `CMakeLists.txt`, `main/CMakeLists.txt`, `main/idf_component.yml` o mediante `menuconfig`.

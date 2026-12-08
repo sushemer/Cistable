@@ -26,12 +26,12 @@ limitaciones actuales se documentan en los README de cada proyecto.
 
 | Carpeta | Contenido |
 |---|---|
-| [`firmware/`](firmware/README.md) | Proyectos ESP-IDF activos: MasterEsp, SlaveEsp, ApEsp y shared. |
-| [`sensores/`](sensores/README.md) | Proyectos independientes para probar agua, GPS e IMU. |
-| [`pruebas/`](pruebas/README.md) | Ensayos de dispositivos, comunicaciones y evidencias. |
-| [`hardware/`](hardware/README.md) | Diagramas y conexiones de los nodos. |
-| [`docs/`](docs/README.md) | Arquitectura, protocolos, decisiones y guía de trabajo. |
-| [`configuracion-local/`](configuracion-local/README.md) | Orientación sobre ajustes locales; no guardar secretos en Git. |
+| [`firmware/`](firmware/) | Proyectos ESP-IDF activos: MasterEsp, SlaveEsp, ApEsp y shared. |
+| [`sensores/`](sensores/) | Proyectos independientes para probar agua, GPS e IMU. |
+| [`pruebas/`](pruebas/) | Ensayos de dispositivos, comunicaciones y evidencias. |
+| [`hardware/`](hardware/) | Diagramas y conexiones de los nodos. |
+| [`docs/`](docs/) | Arquitectura, protocolos, decisiones y guía de trabajo. |
+| [`configuracion-local/`](configuracion-local/) | Orientación sobre ajustes locales; no guardar secretos en Git. |
 
 ## Compilación
 
@@ -44,7 +44,7 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
-Consulta [`firmware/README.md`](firmware/README.md) y el README de la aplicación
+Consulta [`firmware/README.md`](firmware/) y el README de la aplicación
 antes de compilar o conectar hardware. La lógica de riesgo no está certificada
 como sistema de seguridad funcional; los resultados requieren validación
 experimental antes de cualquier uso operativo.

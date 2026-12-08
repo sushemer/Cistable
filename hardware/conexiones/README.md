@@ -2,7 +2,7 @@
 
 Los diagramas siguientes muestran las conexiones de los nodos de cabina y
 cisterna. Consulta también el mapa resumido de GPIO en
-[`../README.md`](../README.md) y los README de los firmwares antes de cablear.
+[`../README.md`](../) y los README de los firmwares antes de cablear.
 
 ## MasterEsp
 

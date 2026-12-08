@@ -2,7 +2,7 @@
 
 Esta carpeta sirve como índice de las pruebas GPS. El proyecto instrumentado
 sin IMU está en
-[`pruebas/02-Dispositivos/GPS6MV2/prueba_02/`](../../pruebas/02-Dispositivos/GPS6MV2/prueba_02/README.md);
+[`pruebas/02-Dispositivos/GPS6MV2/prueba_02/`](../../pruebas/02-Dispositivos/GPS6MV2/prueba_02);
 allí se conservan el firmware, los registros y el análisis.
 
 ## Conexión del receptor
@@ -40,5 +40,5 @@ anterior, ejecuta `idf.py fullclean` antes de compilar.
 El firmware recibe sentencias NMEA y registra estado del fix, velocidad,
 número de satélites y HDOP. Para conservar recorridos, consulta el script de
 registro en
-[`apoyo/`](../../pruebas/02-Dispositivos/GPS6MV2/apoyo/README.md) y guarda los
+[`apoyo/`](../../pruebas/02-Dispositivos/GPS6MV2/apoyo) y guarda los
 resultados en la carpeta de pruebas, no en los fuentes.

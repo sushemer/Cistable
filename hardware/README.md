@@ -57,7 +57,7 @@ longitud y condiciones reales del montaje.
 | GPS6MV2, UART2 | RX del ESP32 | 18 |
 
 El GPS está configurado a 9600 baudios; el TX del ESP32 no se usa. Consulta
-[`firmware/MasterEsp/README.md`](../firmware/MasterEsp/README.md).
+[`firmware/MasterEsp/README.md`](../firmware/MasterEsp).
 
 ### SlaveEsp — ESP32-S3
 
@@ -70,16 +70,16 @@ El GPS está configurado a 9600 baudios; el TX del ESP32 no se usa. Consulta
 
 RS-485/Modbus RTU está configurado a 9600 baudios, 8N1, dirección 1 y lectura
 del registro `0x0004`. Consulta
-[`firmware/SlaveEsp/README.md`](../firmware/SlaveEsp/README.md).
+[`firmware/SlaveEsp/README.md`](../firmware/SlaveEsp).
 
 ## Diagramas y antecedentes
 
-- [`conexiones/`](conexiones/README.md): diagramas actuales de conexión Master
+- [`conexiones/`](conexiones): diagramas actuales de conexión Master
   y Slave.
-- [`diagramas/`](diagramas/README.md): índice para esquemas físicos.
-- [`docs/arquitectura/`](../docs/arquitectura/README.md): diagramas de
+- [`diagramas/`](diagramas): índice para esquemas físicos.
+- [`docs/arquitectura/`](../docs/arquitectura): diagramas de
   antecedentes, marcados con sus diferencias respecto de la implementación.
-- [`docs/decisiones/`](../docs/decisiones/README.md): justificación y estado
+- [`docs/decisiones/`](../docs/decisiones): justificación y estado
   de los criterios de hardware.
 
 Los valores de GPIO anteriores corresponden al firmware de producción; no

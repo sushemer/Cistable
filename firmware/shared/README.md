@@ -15,4 +15,4 @@ ESP-NOW entre Master y Slave se declara en
 conservar su tamaño de 17 bytes.
 
 Al modificar una estructura o constante compartida, compila ApEsp, MasterEsp y
-SlaveEsp y actualiza [`docs/protocolos/`](../../docs/protocolos/README.md).
+SlaveEsp y actualiza [`docs/protocolos/`](../../docs/protocolos).

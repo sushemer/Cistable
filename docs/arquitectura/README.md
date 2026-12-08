@@ -4,7 +4,7 @@ La arquitectura de producción se organiza en dos nodos ESP32-S3 y servicios
 locales. MasterEsp adquiere datos de cabina y recibe el paquete del nodo de
 cisterna; SlaveEsp lee su IMU y el sensor de nivel; ApEsp ofrece servicios
 locales de red/telemetría. La implementación vigente está documentada en
-[`firmware/`](../../firmware/README.md).
+[`firmware/`](../../firmware).
 
 ```text
 BNO085 frontal ─┐
@@ -40,7 +40,7 @@ cabina/cisterna. Algunos detalles pertenecen a propuestas anteriores:
   esos valores no son la configuración vigente del firmware.
 - La documentación preliminar ESP-NOW contiene un formato de 29 bytes. El
   formato vigente es `TankPayload` de **17 bytes**; véase
-  [`docs/protocolos/`](../protocolos/README.md).
+  [`docs/protocolos/`](../protocolos).
 - El cableado de buses también evolucionó: MasterEsp actual usa `SPI2_HOST`
   para pantalla y `SPI3_HOST` para la BNO085; SlaveEsp usa `SPI2_HOST` para su
   BNO08x. Los pinouts de producción están en los README de ambos nodos.
@@ -57,6 +57,6 @@ cabina/cisterna. Algunos detalles pertenecen a propuestas anteriores:
   adquisición y cálculo.
 
 Los pines, protocolos y estados actuales deben contrastarse con
-[`hardware/README.md`](../../hardware/README.md) y
-[`docs/protocolos/`](../protocolos/README.md). No uses las imágenes para
+[`hardware/README.md`](../../hardware) y
+[`docs/protocolos/`](../protocolos). No uses las imágenes para
 cablear la unidad sin revisar el mapa de pines vigente.

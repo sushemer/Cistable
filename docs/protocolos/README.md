@@ -1,7 +1,7 @@
 # Protocolos de comunicación
 
 Los protocolos de la versión activa se implementan en
-[`firmware/`](../../firmware/README.md). ESP-NOW transporta la muestra de alta
+[`firmware/`](../../firmware). ESP-NOW transporta la muestra de alta
 frecuencia entre nodos; Wi-Fi/UDP lleva telemetría a ApEsp; RS-485 usa Modbus
 RTU para consultar el sensor de nivel.
 
@@ -36,7 +36,7 @@ conexión de recepción del transceptor RS-485 según el cableado del proyecto.
 La lectura solo se considera válida si la respuesta coincide en longitud,
 dirección, función, cantidad de bytes y CRC. El firmware alimenta el sensor
 mediante un relé y realiza lecturas durante su ventana activa; consulta
-[`SlaveEsp/README.md`](../../firmware/SlaveEsp/README.md) para los tiempos y
+[`SlaveEsp/README.md`](../../firmware/SlaveEsp) para los tiempos y
 el resto del mapa de pines.
 
 ## Wi-Fi / UDP: nodos ↔ ApEsp
@@ -45,5 +45,5 @@ Este enlace es independiente de `TankPayload`. Los campos binarios,
 encabezados, comandos y CRC XOR están definidos en
 [`shared/network_protocol.h`](../../firmware/shared/network_protocol.h);
 la implementación del punto de acceso y los endpoints se documentan en
-[`ApEsp/README.md`](../../firmware/ApEsp/README.md). Cualquier cambio de
+[`ApEsp/README.md`](../../firmware/ApEsp). Cualquier cambio de
 formato requiere actualizar emisor y receptor.

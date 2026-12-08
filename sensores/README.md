@@ -7,11 +7,11 @@ README antes de conectar la placa.
 
 ## Secciones
 
-- [`agua/README.md`](agua/README.md): ADC de lazo 4–20 mA y varias pruebas
+- [`agua/README.md`](agua): ADC de lazo 4–20 mA y varias pruebas
   QDY30A por RS-485/Modbus.
-- [`GPS/README.md`](GPS/README.md): prueba aislada del GPS6MV2 y acceso al
+- [`GPS/README.md`](GPS): prueba aislada del GPS6MV2 y acceso al
   proyecto instrumentado.
-- [`IMU/README.md`](IMU/README.md): pruebas de una o varias BNO085 por I2C o
+- [`IMU/README.md`](IMU): pruebas de una o varias BNO085 por I2C o
   SPI.
 
 ## Flujo de trabajo
