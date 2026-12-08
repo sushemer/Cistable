@@ -9,13 +9,13 @@ y los registros de ensayos se conservan en sus respectivas carpetas.
 
 Los proyectos de producción se desarrollan con **ESP-IDF 5.5.2**:
 
-- [`MasterEsp`](firmware/MasterEsp/README.md): nodo de cabina ESP32-S3; integra
+- [`MasterEsp`](firmware/MasterEsp): nodo de cabina ESP32-S3; integra
   IMU, GPS, pantalla y recepción ESP-NOW.
-- [`SlaveEsp`](firmware/SlaveEsp/README.md): nodo de cisterna ESP32-S3; lee la
+- [`SlaveEsp`](firmware/SlaveEsp): nodo de cisterna ESP32-S3; lee la
   IMU y el sensor de nivel mediante RS-485/Modbus RTU y transmite por ESP-NOW.
-- [`ApEsp`](firmware/ApEsp/README.md): punto de acceso y servicio de
+- [`ApEsp`](firmware/ApEsp): punto de acceso y servicio de
   telemetría.
-- [`shared`](firmware/shared/README.md): protocolo y estructuras de red
+- [`shared`](firmware/shared): protocolo y estructuras de red
   compartidas.
 
 El paquete entre los nodos Master y Slave es `TankPayload`, una estructura
