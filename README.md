@@ -13,8 +13,6 @@ Los proyectos de producción se desarrollan con **ESP-IDF 5.5.2**:
   IMU, GPS, pantalla y recepción ESP-NOW.
 - [`SlaveEsp`](firmware/SlaveEsp): nodo de cisterna ESP32-S3; lee la
   IMU y el sensor de nivel mediante RS-485/Modbus RTU y transmite por ESP-NOW.
-- [`ApEsp`](firmware/ApEsp): punto de acceso y servicio de
-  telemetría.
 - [`shared`](firmware/shared): protocolo y estructuras de red
   compartidas.
 

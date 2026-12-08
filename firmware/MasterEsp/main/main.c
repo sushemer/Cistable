@@ -1,9 +1,11 @@
 #include "field_espnow.h"
 #include "board_spi_pins.h"
 #include "tank_payload.h"
+#include "master_telemetry_payload.h"
 #include "modules/display/display_module.h"
 #include "modules/imu/imu_module.h"
 #include "modules/gps/gps_module.h"
+#include "modules/gps/gps_imu_fusion.h"
 #include "modules/ltr/ltr_module.h"
 #include "modules/pendulum/pendulum_module.h"
 #include "network_client.h"
@@ -13,22 +15,15 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_now.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
-#ifdef CONFIG_CISTERNA_TEST_MODE
-#undef CISTERNA_TEST_MODE
-#undef CISTERNA_TEST_VALUE
-#define CISTERNA_TEST_MODE 1
-#define CISTERNA_TEST_VALUE CONFIG_CISTERNA_TEST_VALUE
-#else
-#define CISTERNA_TEST_MODE 0
-#define CISTERNA_TEST_VALUE 65.0f
-#endif
-
 #define ESPNOW_CHANNEL 1U
+#define GPS_SPEED_TEST_MODE 0
+#define GPS_SPEED_TEST_SPEED_KMH 30.0f
 #define GRAVITY_M_S2 9.80665f
 #define VEHICLE_TRACK_M 1.60f
 #define VEHICLE_WHEELBASE_M 3.80f
@@ -45,11 +40,7 @@
 #define WATER_TANK_WIDTH_CM 220.0f
 #define WATER_TANK_HEIGHT_CM 124.0f
 #define WATER_SENSOR_FULL_SCALE 120.0f
-#ifdef CONFIG_CISTERNA_TEST_MODE
-#define WATER_LEVEL_OVERRIDE CONFIG_CISTERNA_TEST_VALUE
-#else
 #define WATER_LEVEL_OVERRIDE (-1)
-#endif
 #define PENDULUM_MIN_WATER_PERCENT 10.0f
 #define PENDULUM_MAX_WATER_PERCENT 75.0f
 #define PENDULUM_LENGTH_M 0.50f
@@ -72,12 +63,22 @@
 #define SLAVE_RX_WAIT_MS 10U
 #define SENSOR_TASK_PERIOD_MS 10U
 #define SLAVE_LOG_INTERVAL_US 1000000LL
+#define MASTER_TELEMETRY_INTERVAL_US 100000LL
+#define MASTER_ESPNOW_RETRY_DELAY_US 100000LL
+#define MASTER_ESPNOW_ERROR_LOG_INTERVAL_US 1000000LL
 #define LCD_STARTUP_DELAY_MS 2000U
 
 static const char *TAG = "MASTER";
 static TankPayload s_rear_data;
 static imu_bno085_sample_t s_front_imu;
 static display_telemetry_t s_telemetry;
+static gps_imu_fusion_result_t s_gps_imu_fusion = {
+    .gps_speed_kmh = NAN,
+    .corrected_speed_kmh = NAN,
+    .speed_delta_kmh = NAN,
+    .acceleration_norm_m_s2 = NAN,
+    .state = "GPS_SIN_DATOS",
+};
 static ltr_result_t s_imu1_ltr;
 static ltr_result_t s_imu2_ltr;
 static pendulum_state_t s_water_pendulum_state;
@@ -116,10 +117,16 @@ static int64_t s_last_rx_us;
 static int64_t s_last_imu_log_us;
 static int64_t s_last_imu_sample_us;
 static int64_t s_last_slave_log_us;
+static int64_t s_last_gps_log_us;
+static int64_t s_last_telemetry_tx_us;
+static int64_t s_master_tx_retry_after_us;
+static uint8_t s_slave_peer_mac[ESP_NOW_ETH_ALEN];
+static bool s_slave_peer_ready;
 static volatile bool s_imu_ready;
 static volatile bool s_espnow_ready;
 static volatile bool s_display_ready;
 static bool s_sd_ready;
+static SemaphoreHandle_t s_master_espnow_tx_ready_sem;
 SemaphoreHandle_t s_ap_send_sem;
 static float s_vehicle_track_m = VEHICLE_TRACK_M;
 static float s_cg_height_empty_m = CG_HEIGHT_EMPTY_M;
@@ -128,6 +135,25 @@ static float s_full_tank_value = WATER_SENSOR_FULL_SCALE;
 static float s_tank_length_cm = WATER_TANK_LENGTH_CM;
 static float s_tank_width_cm = WATER_TANK_WIDTH_CM;
 static float s_tank_height_cm = WATER_TANK_HEIGHT_CM;
+
+static void master_espnow_send_callback(const esp_now_send_info_t *tx_info,
+                                        esp_now_send_status_t status);
+
+static bool get_telemetry_speed(const gps_module_snapshot_t *gps,
+                                float *speed_kmh)
+{
+    if (speed_kmh == NULL) return false;
+#if GPS_SPEED_TEST_MODE
+    (void)gps;
+    *speed_kmh = GPS_SPEED_TEST_SPEED_KMH;
+    return isfinite(*speed_kmh) && *speed_kmh >= 0.0f;
+#else
+    const bool speed_valid = gps != NULL && gps->speed_valid &&
+                             gps->validation.usable_for_speed;
+    *speed_kmh = speed_valid ? gps->displayed_speed_kmh : 0.0f;
+    return speed_valid;
+#endif
+}
 
 static void provide_network_status(network_status_payload_t *status)
 {
@@ -143,9 +169,9 @@ static void provide_network_status(network_status_payload_t *status)
     status->bank_angle_deg = s_telemetry.bank_angle_deg;
     status->suspension_roll_deg = s_telemetry.suspension_roll_deg;
     if (s_telemetry.imu_local_ok) status->flags |= NETWORK_FLAG_IMU_OK;
-    if (s_telemetry.speed_valid) status->flags |= NETWORK_FLAG_GPS_OK;
+    if (s_telemetry.gps_fix_valid) status->flags |= NETWORK_FLAG_GPS_OK;
     if (s_telemetry.water_ok) status->flags |= NETWORK_FLAG_WATER_OK;
-    if (CISTERNA_TEST_MODE) status->flags |= NETWORK_FLAG_WATER_SIMULATED;
+    if (WATER_LEVEL_OVERRIDE >= 0) status->flags |= NETWORK_FLAG_WATER_SIMULATED;
     if (s_config_valid) status->flags |= NETWORK_FLAG_CONFIG_VALID;
     if (s_ltr_degraded) status->flags |= NETWORK_FLAG_LTR_DEGRADED;
     if (s_long_wave_risk) status->flags |= NETWORK_FLAG_LONG_WAVE_RISK;
@@ -333,12 +359,50 @@ static void espnow_init_task(void *arg)
         ESP_LOGW(TAG, "ESP-NOW no disponible; reintento en 5 segundos");
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
+    ESP_ERROR_CHECK(esp_now_register_send_cb(master_espnow_send_callback));
     s_espnow_ready = true;
     uint8_t mac[FIELD_MAC_LENGTH];
     if (field_espnow_get_mac(mac) == ESP_OK) {
         ESP_LOGI(TAG, "Sistema de advertencia listo; MAC=" MACSTR, MAC2STR(mac));
     }
     vTaskDelete(NULL);
+}
+
+static void master_espnow_send_callback(const esp_now_send_info_t *tx_info,
+                                        esp_now_send_status_t status)
+{
+    (void)tx_info;
+    if (s_master_espnow_tx_ready_sem != NULL) {
+        xSemaphoreGive(s_master_espnow_tx_ready_sem);
+    }
+    if (status != ESP_NOW_SEND_SUCCESS) {
+        static int64_t last_failure_log_us;
+        const int64_t now_us = esp_timer_get_time();
+        if (now_us - last_failure_log_us >= MASTER_ESPNOW_ERROR_LOG_INTERVAL_US) {
+            ESP_LOGW(TAG, "Fallo de transmision ESP-NOW hacia Slave");
+            last_failure_log_us = now_us;
+        }
+    }
+}
+
+static bool register_slave_peer(const uint8_t mac[ESP_NOW_ETH_ALEN])
+{
+    if (mac == NULL || (mac[0] & 0x01U) != 0U) return false;
+    esp_now_peer_info_t peer = {0};
+    memcpy(peer.peer_addr, mac, ESP_NOW_ETH_ALEN);
+    peer.channel = ESPNOW_CHANNEL;
+    peer.ifidx = WIFI_IF_STA;
+    peer.encrypt = false;
+    const esp_err_t err = esp_now_add_peer(&peer);
+    if (err != ESP_OK && err != ESP_ERR_ESPNOW_EXIST) {
+        ESP_LOGE(TAG, "No se pudo registrar peer Slave ESP-NOW: %s",
+                 esp_err_to_name(err));
+        return false;
+    }
+    memcpy(s_slave_peer_mac, mac, ESP_NOW_ETH_ALEN);
+    s_slave_peer_ready = true;
+    ESP_LOGI(TAG, "Peer Slave registrado: " MACSTR, MAC2STR(mac));
+    return true;
 }
 
 static float clampf_local(float value, float minimum, float maximum)
@@ -416,6 +480,9 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
         s_front_imu.pitch_deg - s_front_pitch_offset_deg : 0.0f;
     const float rear_pitch = remote_pitch_ok ?
         s_rear_data.pitch_1 - s_rear_pitch_offset_deg : 0.0f;
+    const float fused_pitch =
+        local_pitch_ok && remote_pitch_ok ? (front_pitch + rear_pitch) * 0.5f :
+        local_pitch_ok ? front_pitch : remote_pitch_ok ? rear_pitch : 0.0f;
     float measured_pitch = front_pitch;
     if (remote_pitch_ok && fabsf(rear_pitch) > fabsf(measured_pitch)) {
         measured_pitch = rear_pitch;
@@ -703,6 +770,8 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
 
     s_telemetry.roll_deg = risk_roll;
     s_telemetry.pitch_deg = measured_pitch;
+    s_telemetry.roll_avg_deg = roll;
+    s_telemetry.pitch_avg_deg = fused_pitch;
     s_telemetry.lateral_accel_m_s2 = risk_lateral_accel;
     s_telemetry.ltr = ltr;
     s_telemetry.ltr_static = ltr;
@@ -719,6 +788,8 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
     s_telemetry.water_level_cm = level;
     s_telemetry.water_gallons = water_liters(level) / 3.785411784f;
     s_telemetry.water_percent = water_percent;
+    s_telemetry.speed_kmh = speed_valid ? speed_kmh : 0.0f;
+    s_telemetry.speed_valid = speed_valid;
     s_telemetry.imu_local_ok = local_ok;
     s_telemetry.imu_remote_ok = remote_ok;
     s_telemetry.water_ok = water_ok;
@@ -743,6 +814,9 @@ static void sensor_task(void *arg)
                 if (received.data_len == sizeof(TankPayload)) {
                     TankPayload received_sample = {0};
                     memcpy(&received_sample, received.raw_data, sizeof(received_sample));
+                    if (!s_slave_peer_ready) {
+                        (void)register_slave_peer(received.source_mac);
+                    }
                     if (xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
                         s_rear_data = received_sample;
                         s_last_rx_us = esp_timer_get_time();
@@ -785,19 +859,103 @@ static void sensor_task(void *arg)
                 s_last_imu_log_us = now_us;
             }
         }
+        MasterTelemetryPayload outgoing = {0};
+        bool send_telemetry = false;
         if (xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
             gps_module_snapshot_t gps = {0};
             const bool have_gps = gps_module_get_snapshot(&gps);
-            const bool speed_valid = have_gps && gps.speed_valid &&
-                                     gps.validation.usable_for_speed;
-            const float speed_kmh = speed_valid ? gps.displayed_speed_kmh : 0.0f;
+            float gps_speed_kmh = 0.0f;
+            const bool gps_speed_valid =
+                get_telemetry_speed(have_gps ? &gps : NULL, &gps_speed_kmh);
             if (got_imu_sample) {
                 s_front_imu = sample;
                 if (new_imu_sample) calibrate_front_mounting_offset(&sample);
             }
+            const int64_t fusion_now_us = esp_timer_get_time();
+            if (new_imu_sample && sample.has_linear_acceleration) {
+                gps_imu_fusion_update_acceleration(sample.linear_accel_m_s2[0],
+                                                   sample.linear_accel_m_s2[1],
+                                                   sample.linear_accel_m_s2[2],
+                                                   sample.sample_time_us);
+            }
+#if GPS_SPEED_TEST_MODE
+            const int64_t gps_sample_time_us =
+                gps_speed_valid ? fusion_now_us : 0;
+#else
+            const int64_t gps_sample_time_us =
+                have_gps ? gps.sample.rmc_received_us : 0;
+#endif
+            s_gps_imu_fusion = gps_imu_fusion_evaluate(
+                gps_speed_kmh, gps_speed_valid, gps_sample_time_us, fusion_now_us);
+            const bool speed_valid = s_gps_imu_fusion.speed_usable;
+            const float speed_kmh = speed_valid ?
+                s_gps_imu_fusion.corrected_speed_kmh : 0.0f;
             calculate_telemetry(esp_timer_get_time(), speed_kmh, speed_valid);
+            s_telemetry.gps_fix_valid = have_gps && gps.speed_valid &&
+                                        gps.validation.usable_for_speed;
+            const int64_t now_us = esp_timer_get_time();
+            if (s_espnow_ready && s_slave_peer_ready &&
+                now_us - s_last_telemetry_tx_us >= MASTER_TELEMETRY_INTERVAL_US) {
+                outgoing.magic = MASTER_TELEMETRY_MAGIC;
+                outgoing.gps_time_valid =
+                    s_telemetry.gps_fix_valid && gps.sample.rmc_date_valid &&
+                    gps.sample.rmc_status_valid && gps.sample.rmc_data_valid ? 1U : 0U;
+                if (outgoing.gps_time_valid != 0U) {
+                    outgoing.utc_year = gps.sample.rmc_year;
+                    outgoing.utc_month = gps.sample.rmc_month;
+                    outgoing.utc_day = gps.sample.rmc_day;
+                    outgoing.utc_hour =
+                        (uint8_t)(gps.sample.rmc_time_of_day_ms / 3600000U);
+                    outgoing.utc_min =
+                        (uint8_t)((gps.sample.rmc_time_of_day_ms / 60000U) % 60U);
+                    outgoing.utc_sec =
+                        (uint8_t)((gps.sample.rmc_time_of_day_ms / 1000U) % 60U);
+                }
+                outgoing.speed_kmh = s_telemetry.speed_kmh;
+                outgoing.ltr_signed = s_telemetry.ltr_dynamic;
+                outgoing.ltr_abs = fabsf(s_telemetry.ltr_dynamic);
+                outgoing.ltr_predicted = s_telemetry.predicted_ltr;
+                outgoing.ay_effective_ms2 = s_telemetry.lateral_accel_m_s2;
+                outgoing.roll_avg_deg = s_telemetry.roll_avg_deg;
+                outgoing.pitch_avg_deg = s_telemetry.pitch_avg_deg;
+                outgoing.water_level_pct = s_telemetry.water_percent;
+                if (outgoing.ltr_abs >= CRITICAL_LTR_THRESHOLD) {
+                    outgoing.current_risk_state = MASTER_RISK_RED;
+                } else if (outgoing.ltr_abs >= STATIC_RISK_LTR_THRESHOLD) {
+                    outgoing.current_risk_state = MASTER_RISK_YELLOW;
+                } else {
+                    outgoing.current_risk_state = MASTER_RISK_GREEN;
+                }
+                outgoing.sensor_quality =
+                    (s_telemetry.imu_local_ok ? MASTER_SENSOR_QUALITY_IMU1_OK : 0U) |
+                    (s_telemetry.imu_remote_ok ? MASTER_SENSOR_QUALITY_IMU2_OK : 0U) |
+                    (s_telemetry.gps_fix_valid ? MASTER_SENSOR_QUALITY_GPS_OK : 0U) |
+                    (s_telemetry.water_ok ? MASTER_SENSOR_QUALITY_WATER_OK : 0U);
+                send_telemetry = true;
+                s_last_telemetry_tx_us = now_us;
+            }
             xSemaphoreGive(s_data_mutex);
             xSemaphoreGive(s_ap_send_sem);
+        }
+        if (send_telemetry) {
+            const int64_t tx_now_us = esp_timer_get_time();
+            if (tx_now_us >= s_master_tx_retry_after_us &&
+                xSemaphoreTake(s_master_espnow_tx_ready_sem, 0) == pdTRUE) {
+                const esp_err_t err = esp_now_send(
+                    s_slave_peer_mac, (const uint8_t *)&outgoing, sizeof(outgoing));
+                if (err != ESP_OK) {
+                    xSemaphoreGive(s_master_espnow_tx_ready_sem);
+                    s_master_tx_retry_after_us =
+                        tx_now_us + MASTER_ESPNOW_RETRY_DELAY_US;
+                    static int64_t last_enqueue_error_log_us;
+                    if (tx_now_us - last_enqueue_error_log_us >=
+                        MASTER_ESPNOW_ERROR_LOG_INTERVAL_US) {
+                        ESP_LOGW(TAG, "No se pudo encolar telemetria al Slave: %s; reintentando",
+                                 esp_err_to_name(err));
+                        last_enqueue_error_log_us = tx_now_us;
+                    }
+                }
+            }
         }
         vTaskDelay(pdMS_TO_TICKS(SENSOR_TASK_PERIOD_MS));
     }
@@ -809,14 +967,29 @@ static void gui_task(void *arg)
     while (true) {
         gps_module_snapshot_t gps = {0};
         display_telemetry_t telemetry = {0};
+        gps_imu_fusion_result_t fusion = {0};
         const bool have_gps = gps_module_get_snapshot(&gps);
         if (xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
             telemetry = s_telemetry;
+            fusion = s_gps_imu_fusion;
             xSemaphoreGive(s_data_mutex);
         }
-        telemetry.speed_kmh = have_gps && gps.speed_valid && gps.validation.usable_for_speed ? gps.displayed_speed_kmh : 0.0f;
-        telemetry.speed_valid = have_gps && gps.speed_valid &&
-                                gps.validation.usable_for_speed;
+        if (have_gps && gps.snapshot_us != s_last_gps_log_us) {
+            const char *gps_reason =
+                gps.validation.reason != NULL ? gps.validation.reason : "sin_datos";
+            const char *fusion_state =
+                fusion.state != NULL ? fusion.state : "GPS_SIN_DATOS";
+            ESP_LOGI(TAG, "GPS/IMU raw=%.2f corrected=%.2f km/h gps=%s reason=%s fusion=%s accel_norm=%.3f m/s2 stationary=%" PRIu32 " ms imu_fresh=%u speed_usable=%u",
+                     gps.displayed_speed_kmh, fusion.corrected_speed_kmh,
+                     gps_validation_state_name(gps.validation.state), gps_reason,
+                     fusion_state, fusion.acceleration_norm_m_s2,
+                     fusion.stationary_ms, (unsigned)fusion.imu_fresh,
+                     (unsigned)fusion.speed_usable);
+            s_last_gps_log_us = gps.snapshot_us;
+        }
+        telemetry.speed_kmh = fusion.speed_usable ?
+            fusion.corrected_speed_kmh : 0.0f;
+        telemetry.speed_valid = fusion.speed_usable;
         if (s_display_ready) display_module_update(have_gps ? &gps : NULL, &telemetry);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -824,11 +997,22 @@ static void gui_task(void *arg)
 
 void app_main(void)
 {
+    gps_imu_fusion_reset();
     s_data_mutex = xSemaphoreCreateMutex();
     if (s_data_mutex == NULL) { ESP_LOGE(TAG, "No se pudo crear el mutex"); return; }
     s_ap_send_sem = xSemaphoreCreateBinary();
     if (s_ap_send_sem == NULL) { ESP_LOGE(TAG, "No se pudo crear el semaforo de envio"); return; }
+    s_master_espnow_tx_ready_sem = xSemaphoreCreateBinary();
+    if (s_master_espnow_tx_ready_sem == NULL) {
+        ESP_LOGE(TAG, "No se pudo crear el semaforo de transmision ESP-NOW");
+        return;
+    }
+    xSemaphoreGive(s_master_espnow_tx_ready_sem);
     ESP_ERROR_CHECK(board_shared_spi_init());
+#if GPS_SPEED_TEST_MODE
+    ESP_LOGW(TAG, "GPS speed test mode: using fixed speed %.1f km/h for telemetry",
+             GPS_SPEED_TEST_SPEED_KMH);
+#endif
     gps_module_start();
     xTaskCreate(imu_init_task, "imu_init", 4096, NULL, 3, NULL);
     xTaskCreate(display_init_task, "display_init", 8192, NULL, 2, NULL);

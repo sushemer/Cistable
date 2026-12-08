@@ -8,27 +8,27 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <cmath>
 #include <algorithm>
+#include <errno.h>
+#include <time.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "driver/uart.h"
 #include "BNO08x.hpp"
 #include "network_client.h"
 
-#ifdef CONFIG_CISTERNA_TEST_MODE
-#undef CISTERNA_TEST_MODE
-#undef CISTERNA_TEST_VALUE
-#define CISTERNA_TEST_MODE 1
-#define CISTERNA_TEST_VALUE CONFIG_CISTERNA_TEST_VALUE
-#else
-#define CISTERNA_TEST_MODE 0
-#define CISTERNA_TEST_VALUE 65.0f
-#endif
+#define WATER_SENSOR_TEST_MODE 1
+#define WATER_SENSOR_TEST_LEVEL 120.0f
 
 #include <cstring>
 #include "esp_event.h"
@@ -37,19 +37,36 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
+#include "esp_vfs_fat.h"
+#include "sdmmc_cmd.h"
+#include "driver/sdspi_host.h"
+#include "master_telemetry_payload.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "driver/uart.h"
 #include "BNO08x.hpp"
 
+
 #define BNO_SPI_HOST SPI2_HOST
-#define PIN_SPI_MOSI GPIO_NUM_3  // GPIO18 is used by the water sensor RS485 RX
+#define PIN_SPI_MOSI GPIO_NUM_33
+#define PIN_SPI_MISO GPIO_NUM_25
+#define PIN_SPI_SCK GPIO_NUM_26
+#define SPI_CLOCK_SPEED_HZ 3000000UL
+#define PIN_IMU1_CS GPIO_NUM_32
+#define PIN_IMU1_HINT GPIO_NUM_22
+#define PIN_IMU1_RST GPIO_NUM_23
+
+/*
+// ESP32-S3
+#define BNO_SPI_HOST SPI2_HOST
+#define PIN_SPI_MOSI GPIO_NUM_3
 #define PIN_SPI_MISO GPIO_NUM_16
 #define PIN_SPI_SCK GPIO_NUM_15
 #define SPI_CLOCK_SPEED_HZ 3000000UL
 #define PIN_IMU1_CS GPIO_NUM_10
 #define PIN_IMU1_HINT GPIO_NUM_11
 #define PIN_IMU1_RST GPIO_NUM_12
+*/
 
 #define RS485_UART UART_NUM_2
 #define PIN_RS485_TX GPIO_NUM_17
@@ -69,8 +86,38 @@
 #define ESPNOW_SEND_INTERVAL_MS 20U
 #define ESPNOW_CHANNEL 1
 
+#define SD_SPI_HOST SPI3_HOST
+#define PIN_SD_MISO GPIO_NUM_13
+#define PIN_SD_MOSI GPIO_NUM_12
+#define PIN_SD_SCLK GPIO_NUM_14
+#define PIN_SD_CS GPIO_NUM_27
+
+/*
+// ESP32-S3
+#define SD_SPI_HOST SPI3_HOST
+#define PIN_SD_MISO GPIO_NUM_35
+#define PIN_SD_MOSI GPIO_NUM_36
+#define PIN_SD_SCLK GPIO_NUM_37
+#define PIN_SD_CS GPIO_NUM_38
+*/
+
+#define SD_MOUNT_POINT "/sdcard"
+#define SD_FREQ_KHZ 4000
+#define SD_LOG_QUEUE_LENGTH 32U
+#define SD_LOG_FLUSH_ROWS 10U
+#define SD_LOG_FLUSH_INTERVAL_US 1000000LL
+#define ESPNOW_RETRY_DELAY_US 100000LL
+#define ESPNOW_ERROR_LOG_INTERVAL_US 1000000LL
+
 static const char* TAG = "TANQUE";
+static const char* SD_CAL_TAG = "SD_CAL";
 static const uint8_t CABIN_MAC[ESP_NOW_ETH_ALEN] = {0xd4, 0x05, 0x92, 0x79, 0x3e, 0xec};
+static sdmmc_card_t* tarjeta_sd = nullptr;
+static bool sd_montada = false;
+static QueueHandle_t sd_log_queue = nullptr;
+static SemaphoreHandle_t s_spi3_sd_mutex = nullptr;
+static SemaphoreHandle_t s_espnow_tx_ready_sem = nullptr;
+static FILE* s_sd_csv_file = nullptr;
 
 typedef struct __attribute__((packed)) TankPayload {
     float roll_1;
@@ -113,6 +160,332 @@ SemaphoreHandle_t s_ap_data_ready_sem = nullptr;
 static SemaphoreHandle_t s_spi2_mutex = nullptr;
 static SemaphoreHandle_t s_uart2_mutex = nullptr;
 
+static esp_err_t montar_sd(void)
+{
+    if (s_spi3_sd_mutex == nullptr ||
+        xSemaphoreTake(s_spi3_sd_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    esp_vfs_fat_sdmmc_mount_config_t montaje = {};
+    montaje.format_if_mount_failed = false;
+    montaje.max_files = 5;
+    montaje.allocation_unit_size = 16 * 1024;
+
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+    const spi_host_device_t sd_spi_host = SD_SPI_HOST;
+    host.slot = sd_spi_host;
+    host.max_freq_khz = SD_FREQ_KHZ;
+
+    spi_bus_config_t bus_config = {};
+    bus_config.mosi_io_num = PIN_SD_MOSI;
+    bus_config.miso_io_num = PIN_SD_MISO;
+    bus_config.sclk_io_num = PIN_SD_SCLK;
+    bus_config.quadwp_io_num = -1;
+    bus_config.quadhd_io_num = -1;
+    bus_config.max_transfer_sz = 4096;
+
+    esp_err_t ret = spi_bus_initialize(sd_spi_host, &bus_config, SPI_DMA_CH_AUTO);
+    if (ret != ESP_OK) {
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return ret;
+    }
+
+    ret = gpio_set_pull_mode(PIN_SD_MISO, GPIO_PULLUP_ONLY);
+    if (ret == ESP_OK) ret = gpio_set_pull_mode(PIN_SD_CS, GPIO_PULLUP_ONLY);
+    if (ret != ESP_OK) {
+        (void)spi_bus_free(sd_spi_host);
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return ret;
+    }
+
+    sdspi_device_config_t dispositivo = SDSPI_DEVICE_CONFIG_DEFAULT();
+    dispositivo.gpio_cs = PIN_SD_CS;
+    dispositivo.host_id = sd_spi_host;
+
+    ret = esp_vfs_fat_sdspi_mount(SD_MOUNT_POINT, &host, &dispositivo,
+                                  &montaje, &tarjeta_sd);
+    if (ret != ESP_OK) {
+        (void)spi_bus_free(sd_spi_host);
+        tarjeta_sd = nullptr;
+        sd_montada = false;
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return ret;
+    }
+
+    sd_montada = true;
+    xSemaphoreGive(s_spi3_sd_mutex);
+    ESP_LOGI(SD_CAL_TAG, "microSD montada en %s", SD_MOUNT_POINT);
+    return ESP_OK;
+}
+
+static bool configure_tijuana_timezone(void)
+{
+    if (setenv("TZ", "PST8PDT,M3.2.0,M11.1.0", 1) != 0) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo configurar la zona horaria Tijuana");
+        return false;
+    }
+    tzset();
+    return true;
+}
+
+static int64_t days_from_civil(int year, unsigned month, unsigned day)
+{
+    year -= month <= 2U;
+    const int era = year / 400;
+    const unsigned year_of_era = static_cast<unsigned>(year - era * 400);
+    const int adjusted_month = static_cast<int>(month) + (month > 2U ? -3 : 9);
+    const unsigned day_of_year =
+        (153U * static_cast<unsigned>(adjusted_month) + 2U) / 5U + day - 1U;
+    const unsigned day_of_era = year_of_era * 365U + year_of_era / 4U -
+                                year_of_era / 100U + day_of_year;
+    return static_cast<int64_t>(era) * 146097LL +
+           static_cast<int64_t>(day_of_era) - 719468LL;
+}
+
+static bool utc_to_tijuana(const MasterTelemetryPayload& payload, struct tm& local_time)
+{
+    if (payload.utc_year < 1970U || payload.utc_year > 9999U ||
+        payload.utc_month < 1U || payload.utc_month > 12U ||
+        payload.utc_hour > 23U || payload.utc_min > 59U ||
+        payload.utc_sec > 60U) {
+        return false;
+    }
+
+    static const uint8_t days_per_month[] = {
+        31U, 28U, 31U, 30U, 31U, 30U, 31U, 31U, 30U, 31U, 30U, 31U
+    };
+    const unsigned year = payload.utc_year;
+    const unsigned month = payload.utc_month;
+    const bool leap_year = (year % 4U == 0U) &&
+                           ((year % 100U != 0U) || (year % 400U == 0U));
+    const unsigned max_day = month == 2U && leap_year ?
+                             29U : days_per_month[month - 1U];
+    if (payload.utc_day < 1U || payload.utc_day > max_day) return false;
+
+    const int64_t epoch_seconds =
+        days_from_civil(static_cast<int>(year), month, payload.utc_day) * 86400LL +
+        static_cast<int64_t>(payload.utc_hour) * 3600LL +
+        static_cast<int64_t>(payload.utc_min) * 60LL + payload.utc_sec;
+    const time_t epoch = static_cast<time_t>(epoch_seconds);
+    if (static_cast<int64_t>(epoch) != epoch_seconds) return false;
+    return localtime_r(&epoch, &local_time) != nullptr;
+}
+
+static bool sync_csv_file(FILE* file, const char* operation)
+{
+    if (fflush(file) != 0) {
+        const int error = errno;
+        ESP_LOGE(SD_CAL_TAG, "fflush fallo (%s): errno=%d", operation, error);
+        return false;
+    }
+    if (fsync(fileno(file)) != 0) {
+        const int error = errno;
+        ESP_LOGE(SD_CAL_TAG, "fsync fallo (%s): errno=%d", operation, error);
+        return false;
+    }
+    return true;
+}
+
+static bool open_calibration_csv(const struct tm& local_time)
+{
+    if (!sd_montada || s_spi3_sd_mutex == nullptr ||
+        xSemaphoreTake(s_spi3_sd_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return false;
+    }
+
+    char timestamped_path[64];
+    const int path_length = snprintf(
+        timestamped_path, sizeof(timestamped_path),
+        SD_MOUNT_POINT "/LTR_CAL_%04d%02d%02d_%02d%02d%02d.csv",
+        local_time.tm_year + 1900, local_time.tm_mon + 1, local_time.tm_mday,
+        local_time.tm_hour, local_time.tm_min, local_time.tm_sec);
+    if (path_length < 0 || static_cast<size_t>(path_length) >= sizeof(timestamped_path)) {
+        xSemaphoreGive(s_spi3_sd_mutex);
+        ESP_LOGE(SD_CAL_TAG, "Nombre de archivo CSV demasiado largo");
+        return false;
+    }
+
+    struct stat file_info = {};
+    const char* selected_path = timestamped_path;
+    if (stat(timestamped_path, &file_info) == 0) {
+        selected_path = SD_MOUNT_POINT "/ltr_calibracion.csv";
+        s_sd_csv_file = fopen(selected_path, "a+");
+    } else if (errno == ENOENT) {
+        s_sd_csv_file = fopen(timestamped_path, "w+");
+    } else {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo consultar archivo CSV: errno=%d", errno);
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+    if (s_sd_csv_file == nullptr) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo abrir archivo CSV: errno=%d", errno);
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+
+    if (fseek(s_sd_csv_file, 0, SEEK_END) != 0) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo posicionar el archivo CSV");
+        fclose(s_sd_csv_file);
+        s_sd_csv_file = nullptr;
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+    const long file_size = ftell(s_sd_csv_file);
+    if (file_size < 0) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo obtener el tamano del CSV");
+        fclose(s_sd_csv_file);
+        s_sd_csv_file = nullptr;
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+    if (file_size == 0 &&
+        fprintf(s_sd_csv_file,
+                "Fecha_Tijuana,Hora_Tijuana,Timestamp_ms,Velocidad_kmh,LTR_Signed,"
+                "LTR_Abs,LTR_Predicted,Ay_Efectiva_ms2,Roll_Avg_deg,Pitch_Avg_deg,"
+                "Nivel_Agua_Pct,Riesgo_Actual,Calidad_Sensores\n") < 0) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudieron escribir encabezados CSV");
+        fclose(s_sd_csv_file);
+        s_sd_csv_file = nullptr;
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+    if (!sync_csv_file(s_sd_csv_file, "encabezado")) {
+        fclose(s_sd_csv_file);
+        s_sd_csv_file = nullptr;
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+    xSemaphoreGive(s_spi3_sd_mutex);
+    ESP_LOGI(SD_CAL_TAG, "Registro CSV iniciado: %s", selected_path);
+    return true;
+}
+
+static const char* risk_state_name(uint8_t state)
+{
+    switch (state) {
+        case MASTER_RISK_GREEN: return "VERDE";
+        case MASTER_RISK_YELLOW: return "AMARILLO";
+        case MASTER_RISK_RED: return "ROJO";
+        default: return "DESCONOCIDO";
+    }
+}
+
+static bool write_calibration_row(const MasterTelemetryPayload& payload,
+                                  const struct tm& local_time,
+                                  uint32_t& rows_since_flush,
+                                  int64_t& last_flush_us)
+{
+    if (s_spi3_sd_mutex == nullptr ||
+        xSemaphoreTake(s_spi3_sd_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo adquirir el mutex SPI3/SD");
+        return false;
+    }
+    if (s_sd_csv_file == nullptr) {
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+
+    const int written = fprintf(
+        s_sd_csv_file,
+        "%04d-%02d-%02d,%02d:%02d:%02d,%llu,%.2f,%.3f,%.3f,%.3f,"
+        "%.2f,%.2f,%.2f,%.1f,%s,0x%02X\n",
+        local_time.tm_year + 1900, local_time.tm_mon + 1, local_time.tm_mday,
+        local_time.tm_hour, local_time.tm_min, local_time.tm_sec,
+        static_cast<unsigned long long>(esp_timer_get_time() / 1000),
+        payload.speed_kmh, payload.ltr_signed, payload.ltr_abs,
+        payload.ltr_predicted, payload.ay_effective_ms2,
+        payload.roll_avg_deg, payload.pitch_avg_deg, payload.water_level_pct,
+        risk_state_name(payload.current_risk_state),
+        static_cast<unsigned>(payload.sensor_quality));
+    if (written < 0) {
+        ESP_LOGE(SD_CAL_TAG, "Fallo al escribir fila CSV");
+        xSemaphoreGive(s_spi3_sd_mutex);
+        return false;
+    }
+
+    ++rows_since_flush;
+    const int64_t now_us = esp_timer_get_time();
+    if (rows_since_flush >= SD_LOG_FLUSH_ROWS ||
+        now_us - last_flush_us >= SD_LOG_FLUSH_INTERVAL_US) {
+        if (!sync_csv_file(s_sd_csv_file, "filas CSV")) {
+            xSemaphoreGive(s_spi3_sd_mutex);
+            return false;
+        }
+        rows_since_flush = 0;
+        last_flush_us = now_us;
+    }
+    xSemaphoreGive(s_spi3_sd_mutex);
+    return true;
+}
+
+static void master_telemetry_recv_callback(const esp_now_recv_info_t*,
+                                           const uint8_t* data,
+                                           int data_len)
+{
+    if (data == nullptr || data_len != sizeof(MasterTelemetryPayload) ||
+        sd_log_queue == nullptr) {
+        return;
+    }
+    MasterTelemetryPayload payload = {};
+    memcpy(&payload, data, sizeof(payload));
+    if (payload.magic != MASTER_TELEMETRY_MAGIC) return;
+    if (xQueueSend(sd_log_queue, &payload, 0) != pdTRUE) {
+        static uint32_t dropped_count = 0;
+        ++dropped_count;
+        if ((dropped_count % 10U) == 1U) {
+            ESP_LOGW(SD_CAL_TAG, "Cola SD llena; muestras descartadas=%lu",
+                     static_cast<unsigned long>(dropped_count));
+        }
+    }
+}
+
+static void sd_logger_task(void*)
+{
+    uint32_t rows_since_flush = 0;
+    int64_t last_flush_us = esp_timer_get_time();
+    int64_t last_wait_log_us = 0;
+    bool csv_ready = false;
+
+    while (true) {
+        if (!sd_montada) {
+            vTaskDelay(pdMS_TO_TICKS(5000));
+            const esp_err_t ret = montar_sd();
+            if (ret != ESP_OK) {
+                ESP_LOGE(SD_CAL_TAG, "Fallo al montar microSD: %s",
+                         esp_err_to_name(ret));
+            }
+            continue;
+        }
+
+        MasterTelemetryPayload payload = {};
+        if (xQueueReceive(sd_log_queue, &payload, pdMS_TO_TICKS(1000)) != pdTRUE ||
+            payload.magic != MASTER_TELEMETRY_MAGIC ||
+            payload.gps_time_valid != 1U) {
+            const int64_t now_us = esp_timer_get_time();
+            if (!csv_ready && now_us - last_wait_log_us >= 5000000LL) {
+                ESP_LOGI(SD_CAL_TAG,
+                         "Esperando sincronizacion de hora GPS desde MasterEsp...");
+                last_wait_log_us = now_us;
+            }
+            continue;
+        }
+
+        struct tm local_time = {};
+        if (!utc_to_tijuana(payload, local_time)) {
+            ESP_LOGW(SD_CAL_TAG, "Se descarta telemetria con fecha/hora UTC invalida");
+            continue;
+        }
+        if (!csv_ready) {
+            if (!open_calibration_csv(local_time)) continue;
+            csv_ready = true;
+            last_flush_us = esp_timer_get_time();
+        }
+        (void)write_calibration_row(payload, local_time,
+                                    rows_since_flush, last_flush_us);
+    }
+}
+
 static void provide_network_status(network_status_payload_t *status)
 {
     if (status == nullptr) return;
@@ -120,10 +493,10 @@ static void provide_network_status(network_status_payload_t *status)
     status->roll_deg = imu_state.roll;
     status->pitch_deg = imu_state.pitch;
     status->lateral_accel_m_s2 = imu_state.ay;
-    status->water_level = CISTERNA_TEST_MODE ? CISTERNA_TEST_VALUE : water_level;
+    status->water_level = WATER_SENSOR_TEST_MODE ? WATER_SENSOR_TEST_LEVEL : water_level;
     if (imu_state.valid) status->flags |= NETWORK_FLAG_IMU_OK;
-    if (CISTERNA_TEST_MODE || rs485_valid) status->flags |= NETWORK_FLAG_WATER_OK;
-    if (CISTERNA_TEST_MODE) status->flags |= NETWORK_FLAG_WATER_SIMULATED;
+    if (WATER_SENSOR_TEST_MODE || rs485_valid) status->flags |= NETWORK_FLAG_WATER_OK;
+    if (WATER_SENSOR_TEST_MODE) status->flags |= NETWORK_FLAG_WATER_SIMULATED;
     if (s_config_valid) status->flags |= NETWORK_FLAG_CONFIG_VALID;
     portEXIT_CRITICAL(&state_mux);
 }
@@ -137,14 +510,23 @@ static TankModel tank_model = TankModel::Solid;
 
 static void esp_now_send_callback(const esp_now_send_info_t*, esp_now_send_status_t status)
 {
+    if (s_espnow_tx_ready_sem != nullptr) {
+        xSemaphoreGive(s_espnow_tx_ready_sem);
+    }
+
     static uint32_t sent_count = 0;
+    static int64_t last_failure_log_us = 0;
     ++sent_count;
     if (status == ESP_NOW_SEND_SUCCESS) {
         if ((sent_count % 20U) == 0U) {
             ESP_LOGI(TAG, "ESP-NOW: paquete transmitido por radio (%lu)", static_cast<unsigned long>(sent_count));
         }
     } else {
-        ESP_LOGW(TAG, "ESP-NOW: fallo de transmision por radio; revisar canal y configuracion");
+        const int64_t now_us = esp_timer_get_time();
+        if (now_us - last_failure_log_us >= ESPNOW_ERROR_LOG_INTERVAL_US) {
+            ESP_LOGW(TAG, "ESP-NOW: fallo de transmision por radio; revisar canal y configuracion");
+            last_failure_log_us = now_us;
+        }
     }
 }
 
@@ -338,8 +720,8 @@ static void rs485_task(void*)
 
         while ((xTaskGetTickCount() - window_start) < pdMS_TO_TICKS(SENSOR_ON_TIME_MS)) {
             float level = 0.0f;
-            const bool ok = CISTERNA_TEST_MODE ?
-                (level = CISTERNA_TEST_VALUE, true) : read_modbus_level(level);
+            const bool ok = WATER_SENSOR_TEST_MODE ?
+                (level = WATER_SENSOR_TEST_LEVEL, true) : read_modbus_level(level);
             bool model_changed = false;
             TankModel reported_model = tank_model;
             portENTER_CRITICAL(&state_mux);
@@ -381,6 +763,9 @@ static void rs485_task(void*)
 static void esp_now_task(void*)
 {
     uint32_t log_counter = 0;
+    int64_t retry_after_us = 0;
+    int64_t last_enqueue_error_log_us = 0;
+    int64_t last_busy_log_us = 0;
     while (true) {
         TankPayload payload = {};
         portENTER_CRITICAL(&state_mux);
@@ -392,7 +777,7 @@ static void esp_now_task(void*)
         const bool imu1_ok = imu_state.valid && (now_us - imu_state.last_update_us < 500000);
         payload.sensor_status_flags = (imu1_ok ? STATUS_IMU1_OK : 0) |
                                       (rs485_valid ? STATUS_RS485_OK : 0);
-        if (CISTERNA_TEST_MODE) {
+        if (WATER_SENSOR_TEST_MODE) {
             payload.sensor_status_flags |= STATUS_WATER_SIMULATED;
         }
         portEXIT_CRITICAL(&state_mux);
@@ -403,9 +788,35 @@ static void esp_now_task(void*)
                      payload.roll_1, payload.pitch_1, payload.ay_1,
                      payload.water_level, payload.sensor_status_flags);
         }
-        const esp_err_t result = esp_now_send(CABIN_MAC, reinterpret_cast<const uint8_t*>(&payload), sizeof(payload));
-        if (result != ESP_OK) {
-            ESP_LOGW(TAG, "ESP-NOW no pudo encolar payload: %s", esp_err_to_name(result));
+        const int64_t send_now_us = esp_timer_get_time();
+        const bool tx_slot_available = send_now_us >= retry_after_us &&
+            xSemaphoreTake(s_espnow_tx_ready_sem, 0) == pdTRUE;
+        if (send_now_us >= retry_after_us && tx_slot_available) {
+            const esp_err_t result = esp_now_send(
+                CABIN_MAC, reinterpret_cast<const uint8_t*>(&payload), sizeof(payload));
+            if (result != ESP_OK) {
+                xSemaphoreGive(s_espnow_tx_ready_sem);
+                retry_after_us = esp_timer_get_time() + ESPNOW_RETRY_DELAY_US;
+                if (send_now_us - last_enqueue_error_log_us >=
+                    ESPNOW_ERROR_LOG_INTERVAL_US) {
+                    if (result == ESP_ERR_ESPNOW_NO_MEM) {
+                        ESP_LOGW(TAG,
+                                 "ESP-NOW sin memoria TX; reintentando, heap interno libre=%u, bloque mayor=%u",
+                                 static_cast<unsigned>(heap_caps_get_free_size(
+                                     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+                                 static_cast<unsigned>(heap_caps_get_largest_free_block(
+                                     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+                    } else {
+                        ESP_LOGW(TAG, "ESP-NOW no pudo encolar payload: %s; reintentando",
+                                 esp_err_to_name(result));
+                    }
+                    last_enqueue_error_log_us = send_now_us;
+                }
+            }
+        } else if (send_now_us >= retry_after_us &&
+                   send_now_us - last_busy_log_us >= 2000000LL) {
+            ESP_LOGW(TAG, "ESP-NOW TX anterior sigue pendiente; muestras omitidas");
+            last_busy_log_us = send_now_us;
         }
         vTaskDelay(pdMS_TO_TICKS(ESPNOW_SEND_INTERVAL_MS));
     }
@@ -450,6 +861,7 @@ static void initialize_esp_now()
     peer.ifidx = WIFI_IF_STA;
     peer.encrypt = false;
     ESP_ERROR_CHECK(esp_now_add_peer(&peer));
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(master_telemetry_recv_callback));
 }
 
 extern "C" void app_main(void)
@@ -460,6 +872,7 @@ extern "C" void app_main(void)
         nvs_result = nvs_flash_init();
     }
     ESP_ERROR_CHECK(nvs_result);
+    if (!configure_tijuana_timezone()) return;
 
     uart_config_t uart_config = {};
     uart_config.baud_rate = RS485_BAUD_RATE;
@@ -473,6 +886,25 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(uart_set_pin(RS485_UART, PIN_RS485_TX, PIN_RS485_RX,
                                  UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
     ESP_ERROR_CHECK(uart_set_mode(RS485_UART, UART_MODE_UART));
+
+    s_spi3_sd_mutex = xSemaphoreCreateMutex();
+    sd_log_queue = xQueueCreate(SD_LOG_QUEUE_LENGTH, sizeof(MasterTelemetryPayload));
+    s_espnow_tx_ready_sem = xSemaphoreCreateBinary();
+    if (s_spi3_sd_mutex == nullptr || sd_log_queue == nullptr ||
+        s_espnow_tx_ready_sem == nullptr) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudieron crear mutex/colas de SD y ESP-NOW");
+        return;
+    }
+    xSemaphoreGive(s_espnow_tx_ready_sem);
+    const esp_err_t sd_result = montar_sd();
+    if (sd_result != ESP_OK) {
+        ESP_LOGE(SD_CAL_TAG, "Fallo al montar microSD al inicio: %s",
+                 esp_err_to_name(sd_result));
+    }
+    if (xTaskCreate(sd_logger_task, "sd_logger_task", 4096, nullptr, 2, nullptr) != pdPASS) {
+        ESP_LOGE(SD_CAL_TAG, "No se pudo crear sd_logger_task");
+        return;
+    }
 
     bno08x_config_t config1(BNO_SPI_HOST, PIN_SPI_MOSI, PIN_SPI_MISO, PIN_SPI_SCK,
                             PIN_IMU1_CS, PIN_IMU1_HINT, PIN_IMU1_RST, SPI_CLOCK_SPEED_HZ, true);
@@ -495,226 +927,3 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(network_client_start(NETWORK_NODE_SLAVE, provide_network_status));
     ESP_LOGI(TAG, "Nodo Tanque operativo; payload ESP-NOW=%u bytes", static_cast<unsigned>(sizeof(TankPayload)));
 }
-
-// =============================================================================
-// BLOQUE DE MACROS Y DEFINICIONES (#define)
-// =============================================================================
-
-#if 0
-
-// --- Configuración del Bus SPI Compartido ---
-#define BNO_SPI_HOST            SPI2_HOST       ///< Periférico SPI a utilizar en ESP32-S3
-#define PIN_SPI_MOSI            GPIO_NUM_18     ///< Pin MOSI (DI) compartido
-#define PIN_SPI_MISO            GPIO_NUM_19     ///< Pin MISO (SDA) compartido
-#define PIN_SPI_SCK             GPIO_NUM_15     ///< Pin SCK (SCL) compartido
-#define SPI_CLOCK_SPEED_HZ      3000000UL       ///< Velocidad SCLK (3 MHz máx. para BNO08x)
-
-// --- Sensor 1: IMU Cabina ---
-#define PIN_IMU1_CS             GPIO_NUM_22     ///< Chip Select IMU 1 (Cabina)
-#define PIN_IMU1_HINT           GPIO_NUM_23     ///< Host Interrupt IMU 1
-#define PIN_IMU1_RST            GPIO_NUM_5      ///< Reset IMU 1
-
-// --- Constantes del Vehículo (Camión) y Físicas ---
-#define TRUCK_H_CG              1.8f            ///< Altura del Centro de Gravedad (h = 1.8 m)
-#define TRUCK_TRACK_W           2.2f            ///< Ancho de Vía / Vía del eje (T = 2.2 m)
-#define GRAVITY_G               9.81f           ///< Aceleración de la gravedad (g = 9.81 m/s^2)
-#define LTR_WARNING_THRESHOLD   0.6f            ///< Umbral para advertencia visual de volcadura (|LTR| > 0.6)
-
-// --- Configuración de Reportes ---
-#define REPORT_INTERVAL_US      10000UL         ///< Intervalo de reporte: 10 ms (10,000 us = 100 Hz)
-#define DEG_TO_RAD_FACTOR       (M_PI / 180.0f) ///< Factor de conversión de grados a radianes
-
-static const char* TAG = "LTR_SYSTEM";
-
-// =============================================================================
-// ESTRUCTURAS Y VARIABLES GLOBALES
-// =============================================================================
-
-/// @brief Estructura para almacenar las lecturas procesadas de una IMU
-struct IMUData {
-    float roll_deg;  ///< Ángulo Roll en grados
-    float pitch_deg; ///< Ángulo Pitch en grados
-    float ay;        ///< Aceleración lineal lateral en Y (m/s^2)
-};
-
-// Instancia global del sensor BNO08x
-static BNO08x* imu1 = nullptr;
-
-// =============================================================================
-// FUNCIONES AUXILIARES Y ALGORITMO LTR
-// =============================================================================
-
-/**
- * @brief Calcula el índice de riesgo de volcadura (Load Transfer Ratio - LTR)
- * 
- * @param roll Roll de la IMU (grados)
- * @param ay Aceleración lateral de la IMU (m/s^2)
- * @param roll_avg_out Referencia de salida para el Roll promedio (grados)
- * @param ay_avg_out Referencia de salida para el Ay promedio (m/s^2)
- * @return float Valor de LTR acotado entre -1.0 y 1.0
- */
-float calculate_ltr(float roll, float ay,
-                  float &roll_avg_out, float &ay_avg_out)
-{
-    // Con una sola IMU, el promedio coincide con la lectura del sensor.
-    roll_avg_out = roll;
-    ay_avg_out   = ay;
-
-    // 2. Convertir el Roll promedio a radianes para funciones trigonométricas
-    float roll_avg_rad = roll_avg_out * DEG_TO_RAD_FACTOR;
-
-    // 3. Aceleración lateral efectiva proyectada por el ángulo de inclinación (Roll):
-    //    ay_efectiva = ay_promedio * cos(roll_promedio) + g * sin(roll_promedio)
-    float ay_effective = (ay_avg_out * cosf(roll_avg_rad)) + (GRAVITY_G * sinf(roll_avg_rad));
-
-    // 4. Fórmula del LTR (Load Transfer Ratio):
-    //    LTR = (2 * h * ay_efectiva) / (T * g)
-    float ltr_raw = (2.0f * TRUCK_H_CG * ay_effective) / (TRUCK_TRACK_W * GRAVITY_G);
-
-    // 5. Limitar (clamp) el valor final entre -1.0 y 1.0
-    float ltr_clamped = std::clamp(ltr_raw, -1.0f, 1.0f);
-
-    // 6. Advertencia visual en consola si el valor absoluto supera el umbral crítico (0.6)
-    if (std::abs(ltr_clamped) > LTR_WARNING_THRESHOLD) {
-        ESP_LOGW(TAG, "¡¡¡ ADVERTENCIA DE RIESGO DE VOLCADURA !!! LTR: %.3f (Umbral > %.1f)",
-                 ltr_clamped, LTR_WARNING_THRESHOLD);
-    }
-
-    return ltr_clamped;
-}
-
-/**
- * @brief Ejecuta el proceso de Tare (Calibración a Cero) en el sensor físico.
- * Estabelece la posición física actual de los sensores en el escritorio como el (0° Roll, 0° Pitch).
- */
-void execute_tare_all()
-{
-    ESP_LOGI(TAG, "=== INICIANDO TARE (CALIBRACION A CERO) ===");
-    
-    bool ok1 = imu1->rpt.rv_game.tare(true, true, true);
-
-    if (ok1) {
-        ESP_LOGI(TAG, ">>> Tare ejecutado exitosamente en IMU 1 <<<");
-    } else {
-        ESP_LOGE(TAG, "Error durante la ejecucion del Tare: IMU1=FAIL");
-    }
-}
-
-// =============================================================================
-// TAREAS FREERTOS
-// =============================================================================
-
-/**
- * @brief Tarea dedicada en FreeRTOS (Core 0) para adquisición de datos de la IMU,
- *        cálculo de LTR y emisión de datos CSV para Serial Plotter.
- * 
- * @param pvParameters Parámetro de tarea FreeRTOS (no utilizado)
- */
-void imu_processing_task(void* pvParameters)
-{
-    IMUData data1 = {0};
-
-    ESP_LOGI(TAG, "Tarea imu_processing_task iniciada correctamente en Core %d", xPortGetCoreID());
-
-    // Encabezado para Serial Plotter / Consola CSV
-    printf("Roll_1,Ay,LTR_Calculado\n");
-
-    while (true)
-    {
-        // --- 1. Lectura Sensor 1 (Cabina) ---
-        if (imu1->data_available()) {
-            if (imu1->rpt.rv_game.has_new_data()) {
-                bno08x_euler_angle_t euler1 = imu1->rpt.rv_game.get_euler(true); // true = grados
-                data1.roll_deg  = euler1.x; // Roll alrededor del eje X
-                data1.pitch_deg = euler1.y; // Pitch alrededor del eje Y
-            }
-            if (imu1->rpt.linear_accelerometer.has_new_data()) {
-                bno08x_accel_t lin_acc1 = imu1->rpt.linear_accelerometer.get();
-                data1.ay = lin_acc1.y; // Aceleración lateral eje Y (m/s^2)
-            }
-        }
-
-        // --- 2. Cálculo del Algoritmo LTR ---
-        float roll_avg = 0.0f;
-        float ay_avg   = 0.0f;
-        float ltr      = calculate_ltr(data1.roll_deg, data1.ay,
-                           roll_avg, ay_avg);
-
-        // --- 3. Salida Formateada para Serial Plotter (Formato CSV continuo) ---
-        printf("%.2f,%.2f,%.4f\n", data1.roll_deg, ay_avg, ltr);
-
-        // --- 4. Verificación no bloqueante de entrada por UART para la función Tare ('t') ---
-        uint8_t rx_char = 0;
-        if (uart_read_bytes(UART_NUM_0, &rx_char, 1, 0) > 0) {
-            if (rx_char == 't' || rx_char == 'T') {
-                execute_tare_all();
-            }
-        }
-
-        // Pequeño retardo para ceder CPU y mantener ciclo constante (~10 ms)
-        vTaskDelay(pdMS_TO_TICKS(10));
-    }
-}
-
-// =============================================================================
-// PUNTO DE ENTRADA PRINCIPAL (app_main)
-// =============================================================================
-
-extern "C" void app_main(void)
-{
-    ESP_LOGI(TAG, "==================================================");
-
-    esp_err_t uart_init_result = uart_driver_install(UART_NUM_0, 256, 0, 0, nullptr, 0);
-    if (uart_init_result != ESP_OK && uart_init_result != ESP_ERR_INVALID_STATE) {
-        ESP_LOGW(TAG, "No se pudo instalar el driver UART0: %s", esp_err_to_name(uart_init_result));
-    }
-    ESP_LOGI(TAG, " Inicializando Sistema LTR ESP32-S3 con 1 IMU     ");
-    ESP_LOGI(TAG, " Bus SPI Compartido: MOSI=%d, MISO=%d, SCK=%d    ",
-             PIN_SPI_MOSI, PIN_SPI_MISO, PIN_SPI_SCK);
-    ESP_LOGI(TAG, "==================================================");
-
-    // --- Configuración de Instancias BNO08x ---
-    // Nota: IMU 1 instala el servicio global de ISR para HINT (install_isr_service = true).
-    // El servicio global de ISR se instala junto con la unica IMU.
-    bno08x_config_t config_imu1(
-        BNO_SPI_HOST, PIN_SPI_MOSI, PIN_SPI_MISO, PIN_SPI_SCK,
-        PIN_IMU1_CS, PIN_IMU1_HINT, PIN_IMU1_RST, SPI_CLOCK_SPEED_HZ, true
-    );
-
-    imu1 = new BNO08x(config_imu1);
-
-    // --- Inicialización del Bus SPI y Sensores ---
-    ESP_LOGI(TAG, "Inicializando IMU 1 (Cabina)...");
-    if (!imu1->initialize()) {
-        ESP_LOGE(TAG, "Error al inicializar IMU 1: no responde por SPI.");
-        ESP_LOGE(TAG, "Revisa MOSI/DI=%d, MISO/DO=%d, SCK=%d, CS=%d, HINT=%d y RST=%d.",
-                 PIN_SPI_MOSI, PIN_SPI_MISO, PIN_SPI_SCK,
-                 PIN_IMU1_CS, PIN_IMU1_HINT, PIN_IMU1_RST);
-        ESP_LOGE(TAG, "Verifica tambien que el BNO08x este configurado en modo SPI y tenga GND comun.");
-        return;
-    }
-    ESP_LOGI(TAG, "IMU 1 inicializada correctamente.");
-
-    // --- Habilitar Reportes requeridos en la IMU a 10 ms (100 Hz) ---
-    // 1. Game Rotation Vector (Roll/Pitch sin magnetómetro)
-    // 2. Linear Acceleration (Aceleración lateral Ay excluyendo gravedad)
-    ESP_LOGI(TAG, "Habilitando reportes Game Rotation Vector y Linear Acceleration (100 Hz)...");
-    
-    imu1->rpt.rv_game.enable(REPORT_INTERVAL_US);
-    imu1->rpt.linear_accelerometer.enable(REPORT_INTERVAL_US);
-
-    ESP_LOGI(TAG, "Reportes habilitados en la IMU.");
-    ESP_LOGI(TAG, "Presiona 't' en el Monitor Serie UART para ejecutar Tare.");
-
-    // --- Creación de la Tarea en FreeRTOS en el Núcleo 0 (Core 0) ---
-    xTaskCreatePinnedToCore(
-        imu_processing_task,    // Función de la tarea
-        "imu_processing_task",  // Nombre de la tarea
-        8192,                   // Tamaño del stack (bytes)
-        NULL,                   // Parámetros
-        5,                      // Prioridad
-        NULL,                   // Handle de la tarea
-        0                       // Núcleo 0 (PRO_CPU_NUM)
-    );
-}
-#endif

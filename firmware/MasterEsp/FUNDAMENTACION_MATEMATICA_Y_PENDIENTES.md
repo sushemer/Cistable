@@ -68,7 +68,7 @@ longitud fija de 0.50/1.00 m represente la cisterna. Esos son pendientes de iden
 
 ### 3.1 LTR, compensación gravitacional y umbrales
 
-En [`ltr_module.c`](main/modules/ltr/ltr_module.c)
+En [`ltr_module.c`](C:/Users/gaela/OneDrive/Documentos/Embebidos%202/Proyecto/Version%20Fundamentada/MasterEsp/main/modules/ltr/ltr_module.c)
 la función `ltr_calculate` convierte roll a radianes y calcula:
 
 ```text
@@ -81,7 +81,7 @@ del sistema no vuelven a restar `g`. `ltr_max_safe_lateral_accel` despeja el mar
 un LTR objetivo y sirve para velocidad en una curva de radio `45 m`; esa velocidad es una
 envolvente estática, no una predicción de maniobra completa.
 
-En [`main.c`](main/main.c)
+En [`main.c`](C:/Users/gaela/OneDrive/Documentos/Embebidos%202/Proyecto/Version%20Fundamentada/MasterEsp/main/main.c)
 las constantes por defecto son: trocha `1.60 m`, batalla `3.80 m`, masa `5443 kg`,
 `h_CG=1.20--1.50 m`, advertencia estática `0.35`, advertencia longitudinal `0.45`,
 crítico `0.80`, radio `45 m`. La altura se interpola con el porcentaje de volumen
@@ -218,13 +218,14 @@ como sustituto del impacto de frenado.
 
 `NETWORK_CMD_TANK_CONFIG (0x2D)` ya se valida y llega al Master mediante
 `network_client.c`. El Master actualiza trocha, alturas de CG, escala del sensor y
-dimensiones; el Slave solo actualiza `full_tank_value` y sus umbrales 10/75 %. Además,
-`WATER_LEVEL_OVERRIDE=65` y `WATER_SENSOR_TEST_MODE=1` mantienen el sistema en modo de
-prueba.
+dimensiones; el Slave solo actualiza `full_tank_value` y sus umbrales 10/75 %. Además, el Master usa `WATER_LEVEL_OVERRIDE=-1` para aceptar el nivel recibido del Slave;
+el Slave puede seguir usando `WATER_SENSOR_TEST_MODE=1` si se desea simular únicamente su
+sensor de agua.
 
 Antes de operación:
 
-1. Desactivar ambos overrides mediante configuración de compilación o comando explícito.
+1. Confirmar `WATER_LEVEL_OVERRIDE=-1` en el Master y desactivar
+   `WATER_SENSOR_TEST_MODE` en el Slave si no se desea simular el sensor.
 2. Extender `network_tank_config_payload_t` con `a`, `b`, longitud útil, posición de CG,
    densidad, baffles y parámetros `gamma`; versionar el payload.
 3. Aplicar los mismos valores en Master y Slave, confirmar CRC y responder con un estado

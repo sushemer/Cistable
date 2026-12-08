@@ -142,20 +142,6 @@ static void network_task(void *arg)
         if(bind(rx_fd,(struct sockaddr*)&local,sizeof(local))<0){close(rx_fd);rx_fd=-1;}
     }
     while(true){
-        int64_t retry_now_us=esp_timer_get_time();
-        static int64_t s_last_scan_retry_us;
-        if(!s_got_ip&&retry_now_us-s_last_scan_retry_us>=5000000LL){
-            s_last_scan_retry_us=retry_now_us;
-            if(!s_scan_running&&esp_wifi_scan_start(&scan,false)==ESP_OK){
-                s_scan_running=true;
-                ESP_LOGI(TAG,"Reintentando buscar %s",AP_WIFI_SSID);
-            }
-        }
-        if(s_scan_done){
-            s_scan_done=false;
-            s_scan_running=false;
-            if(connect_to_ap_from_scan())ESP_LOGI(TAG,"AP encontrado durante reintento");
-        }
         if(rx_fd>=0){
             uint8_t command_packet[80];
             const int received=recv(rx_fd,command_packet,sizeof(command_packet),MSG_DONTWAIT);

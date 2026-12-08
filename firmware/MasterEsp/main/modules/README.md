@@ -1,18 +1,10 @@
-# Módulos de MasterEsp
+# Módulos del master
 
-Los módulos están en esta carpeta y se registran en
-[`../CMakeLists.txt`](../CMakeLists.txt). `main.c` coordina servicios y tareas;
-cada módulo encapsula una interfaz de hardware o un cálculo.
+Cada módulo toma lecturas o las presenta; app_main coordina los dispositivos y el enlace:
 
-| Directorio | Responsabilidad |
-|---|---|
-| [`imu/`](imu/) | BNO085 frontal por SPI3; publica muestras tipadas. |
-| [`gps/`](gps/) | GPS6MV2 por UART2, análisis NMEA y validación de datos. |
-| [`ltr/`](ltr/) | Cálculos de LTR y variables asociadas al riesgo. |
-| [`pendulum/`](pendulum/) | Modelo de movimiento del líquido usado por la telemetría. |
-| [`display/`](display/README.md) | Pantalla ST7796S, puerto LVGL e interfaz. |
+- gps/: parser, UART y validación reutilizados de la prueba 02.
+- display/: puerto ST7796S/LVGL basado en la prueba de pantalla y vista de telemetría.
+- imu/: configura el BNO085 frontal y publica sus muestras tipadas desde el componente común.
+- app_main.c: coordina GPS, pantalla y ESP-NOW; emite MASTERDATA cada segundo para el registrador futuro.
 
-El estado compartido y el flujo de recepción ESP-NOW se coordinan desde
-`main.c`; las muestras de sensores no deben tratarse como fusionadas si el
-código no realiza esa operación. El firmware activo se prueba con
-**ESP-IDF 5.5.2**.
+La IMU frontal publica sus muestras sin modificarlas; `main.c` usa una copia de su aceleración lineal para la corrección experimental de baja velocidad del GPS. La pantalla de referencia se documentó con ESP-IDF 6.1, por lo que debe verificarse con la versión local antes de usarla.

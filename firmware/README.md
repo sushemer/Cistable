@@ -5,7 +5,6 @@ Esta carpeta agrupa las aplicaciones activas del sistema, desarrolladas con
 
 - [`MasterEsp/`](MasterEsp): nodo de cabina ESP32-S3.
 - [`SlaveEsp/`](SlaveEsp): nodo de cisterna ESP32-S3.
-- [`ApEsp/`](ApEsp): punto de acceso y servicio de telemetría.
 - [`shared/`](shared/): estructuras y protocolo compartidos de red.
 
 Master y Slave intercambian por ESP-NOW `TankPayload`, una estructura binaria

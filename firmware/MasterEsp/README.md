@@ -6,6 +6,7 @@ El master:
 
 - Lee la IMU BNO085 frontal por SPI.
 - Recibe del nodo trasero, mediante ESP-NOW, la IMU trasera y el nivel de agua.
+- Devuelve al nodo trasero la telemetría LTR calculada cada 100 ms.
 - Lee y valida la velocidad/posición de un GPS6MV2 por UART.
 - Calcula el `Load Transfer Ratio` (LTR), riesgos estáticos y dinámicos, velocidad segura y efecto del movimiento del agua.
 - Muestra el estado en una pantalla ST7796S usando LVGL.
@@ -17,7 +18,7 @@ El master:
 ```text
                          ┌────────────────────────┐
  BNO085 frontal ────────►│                        │
- GPS6MV2 ───────────────►│        Master ESP32-S3  │────► LCD ST7796S
+ GPS6MV2 ───────────────►│       Master ESP32-S3  │────► LCD ST7796S
  Nodo trasero ─ ESP-NOW ►│                        │
                          └────────────────────────┘
 ```
@@ -39,6 +40,7 @@ El punto de entrada está en [`main/main.c`](main/main.c). `app_main()` crea los
 |---|---|
 | [`main/main.c`](main/main.c) | Orquestación, calibración, cálculo de telemetría, tareas y logs. |
 | [`main/tank_payload.h`](main/tank_payload.h) | Formato binario del paquete recibido del nodo trasero. |
+| [`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h) | Formato binario de telemetría LTR compartido entre Master y Slave. |
 | [`main/board_spi_pins.h`](main/board_spi_pins.h) | Bus SPI compartido y chip-select del LCD. |
 | [`main/board_spi_pins.c`](main/board_spi_pins.c) | Inicialización del bus SPI común. |
 | [`main/modules/imu/`](main/modules/imu/) | Configuración de la BNO085 frontal y acceso a su última muestra. |
@@ -93,6 +95,16 @@ La configuración editable está en [`main/modules/gps/driver/gps_config.h`](mai
 
 La velocidad no debe tratarse como válida hasta que `gps.validation.usable_for_speed` sea verdadero.
 
+Para la telemetría, `main.c` compara esa velocidad validada con las muestras nuevas y recientes de aceleración lineal de la IMU frontal. Si la IMU falta o está obsoleta, se usa la velocidad GPS sin corregir. Solo se corrige a cero una velocidad GPS de hasta 1 km/h tras confirmar aceleración de 0.20 m/s² o menos durante 1 segundo; fuera de ese caso se conserva la lectura GPS. La posición, hora, calidad del fix y snapshot crudo del GPS no se alteran, y la fusión no afecta a las funciones de lectura de GPS o IMU.
+
+La fusión es una corrección experimental de baja velocidad/parado, no una integración inercial de aceleración para estimar velocidad durante la marcha. Validar sus umbrales con datos de referencia antes de usarla para decisiones de seguridad.
+
+Para probar los cálculos que usan velocidad sin un fix GPS, editar las constantes al inicio de
+[`main/main.c`](main/main.c): poner `GPS_SPEED_TEST_MODE` en `1` y elegir
+`GPS_SPEED_TEST_SPEED_KMH` en km/h. El GPS seguirá leyendo y validando sus datos reales, pero la
+telemetría usará la velocidad fija configurada; el estado de fix reportado seguirá reflejando el
+GPS real. Volver a poner el modo en `0` para usar la velocidad GPS normalmente y recompilar.
+
 ### LCD y botón
 
 La pantalla ST7796S es de 320x480 y usa SPI2. Sus señales específicas se encuentran en [`main/modules/display/display_port.c`](main/modules/display/display_port.c):
@@ -121,6 +133,17 @@ Flags definidos en [`main/tank_payload.h`](main/tank_payload.h):
 - `STATUS_RS485_OK` (`bit 1`): la lectura del sensor de agua por RS485 es válida.
 
 El canal ESP-NOW está fijado a `1` en `main.c` (`ESPNOW_CHANNEL`). El master registra su MAC al arrancar. El tiempo máximo aceptado sin recibir datos del esclavo es de tres segundos (`SENSOR_TIMEOUT_US`).
+
+Al recibir una trama válida del Slave, el Master registra dinámicamente la MAC
+STA de origen como peer y envía `MasterTelemetryPayload` cada 100 ms. La fecha y
+hora se copian de los campos UTC RMC ya analizados por `gps_module`; el flag
+`gps_time_valid` solo se activa cuando el fix/velocidad y fecha/hora RMC son
+válidos. Cada nodo mantiene como máximo un envío ESP-NOW pendiente y omite
+muestras si el callback de radio todavía no confirma el envío anterior.
+
+El Slave guarda esas muestras en un CSV de calibración en microSD y convierte
+la hora UTC a `America/Tijuana`. El formato binario compartido se define en
+[`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h).
 
 **Regla importante:** si se modifica `TankPayload`, modificar también el emisor y mantener idénticos el orden, tipos, unidades y tamaño de la estructura.
 
@@ -156,7 +179,7 @@ La aceleración lineal de la IMU ya excluye la gravedad; no se debe restar `g` o
 - `-1`: usar la lectura recibida del nodo trasero.
 - `0` a `120`: usar un valor fijo para pruebas.
 
-El valor actual es `65`, por lo que **el firmware está usando un override fijo y no la lectura recibida**. Para una prueba real con el sensor, cambiarlo a `-1` y recompilar.
+El valor actual en [`main/main.c`](main/main.c) es `-1`, por lo que se usa la lectura del nodo trasero. Para probar con un nivel fijo, cambiarlo a un valor entre `0` y `120` y recompilar.
 
 Entre 10% y 75% de llenado se activa el modelo de péndulo. Se usan longitudes de 0.50 m para movimiento lateral y 1.00 m para movimiento longitudinal. El volumen se estima con la geometría elíptica del tanque mediante `water_liters()`.
 
@@ -205,7 +228,7 @@ Para cambiar opciones de ESP-IDF:
 idf.py menuconfig
 ```
 
-El archivo `sdkconfig` es generado por ESP-IDF; preferir `menuconfig` en vez de editarlo a mano.
+El archivo [`sdkconfig`](sdkconfig) es generado por ESP-IDF; preferir `menuconfig` en vez de editarlo a mano.
 
 ## 8. Cómo modificar el sistema
 
@@ -251,6 +274,6 @@ Editar las constantes al principio de [`main/main.c`](main/main.c), documentar l
 
 Las dependencias declaradas directamente están en [`main/idf_component.yml`](main/idf_component.yml): LVGL 9.3.0 y el driver ST7796. Los componentes propios adicionales se conectan desde [`CMakeLists.txt`](CMakeLists.txt).
 
-El driver externo de BNO08x se documenta en [`Apoyo/README.md`](Apoyo). Si falta `Apoyo/components/esp32_BNO08x`, instalarlo según esas instrucciones antes de compilar.
+El driver externo de BNO08x se documenta en [`Apoyo/README.md`](Apoyo/README.md). Si falta `Apoyo/components/esp32_BNO08x`, instalarlo según esas instrucciones antes de compilar.
 
 No editar el contenido de `build/` ni de `managed_components/` para corregir el firmware. Son artefactos generados o dependencias administradas; los cambios permanentes deben hacerse en `main/`, `Apoyo/`, `CMakeLists.txt`, `main/CMakeLists.txt`, `main/idf_component.yml` o mediante `menuconfig`.

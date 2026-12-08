@@ -20,6 +20,10 @@ El punto de entrada y la mayor parte de la lógica están en
   - `Solid` cuando el tanque está casi vacío o cerca de lleno.
   - `Pendulum` entre esos límites.
 - Envía un paquete binario de 17 bytes al nodo de cabina cada 20 ms.
+- Limita ESP-NOW a un envío pendiente; si el radio tarda, omite esa muestra en
+  lugar de acumular paquetes y agotar recursos de transmisión.
+- Recibe telemetría LTR del nodo Master y registra muestras en CSV en una
+  microSD cuando ya existe una hora UTC válida procedente del GPS.
 - Publica mensajes de diagnóstico mediante `ESP_LOGI`, `ESP_LOGW` y
   `ESP_LOGE`.
 
@@ -85,6 +89,27 @@ El firmware configura el relé como salida y comienza apagándolo.
 - Cifrado: desactivado.
 
 El canal y la MAC deben coincidir con la configuración del nodo receptor.
+El Master aprende la MAC STA del Slave del paquete de sensores entrante y
+responde con `MasterTelemetryPayload` cada 100 ms. Ambos proyectos comparten el
+protocolo definido en `../shared/master_telemetry_payload.h`.
+
+### MicroSD de calibración LTR
+
+La tarjeta usa `SPI3_HOST` para no compartir el bus `SPI2_HOST` de la BNO08x:
+
+| Señal | GPIO |
+|---|---:|
+| MISO | 37 |
+| MOSI | 35 |
+| SCLK | 36 |
+| CS | 38 |
+
+El registrador crea `/sdcard/LTR_CAL_YYYYMMDD_HHMMSS.csv` al recibir la primera
+muestra con fecha y hora GPS válidas. Las fechas se convierten de UTC a
+`America/Tijuana` y cada 10 filas se sincroniza el archivo con `fflush()` y
+`fsync()`. Si el nombre
+generado ya existe, se utiliza `/sdcard/ltr_calibracion.csv`. FatFS requiere
+soporte de nombres largos habilitado (`CONFIG_FATFS_LFN_HEAP=y`).
 
 ## Compilación, carga y monitor serie
 
@@ -112,12 +137,14 @@ Sustituye `COMx` por el puerto real de la placa. El proyecto se define en
 `app_main()` realiza estas operaciones:
 
 1. Inicializa NVS, UART2, la IMU, ESP-NOW y el GPIO del relé.
-2. Crea tres tareas FreeRTOS:
+2. Crea tareas FreeRTOS:
    - `sensor_task`: consulta continuamente la IMU cada 5 ms.
    - `rs485_task`: controla el relé, consulta Modbus cada segundo durante la
      ventana activa y actualiza el nivel.
    - `esp_now_task`: toma una instantánea protegida por `state_mux` y envía el
      paquete cada 20 ms.
+   - `sd_logger_task`: escribe las muestras recibidas en una tarea de baja
+     prioridad, separada del ciclo ESP-NOW y del bus SPI de la IMU.
 3. Mantiene el programa ejecutándose en las tareas; `app_main()` no contiene un
    bucle principal adicional.
 
@@ -170,6 +197,8 @@ Las constantes de hardware y temporización están al principio de
 | `SENSOR_ON_TIME_MS` | 5000 | Tiempo encendido del sensor |
 | `SENSOR_OFF_TIME_MS` | 60000 | Tiempo apagado del sensor |
 | `MODBUS_POLL_PERIOD_MS` | 1000 | Periodo de consulta Modbus |
+| `WATER_SENSOR_TEST_MODE` | 1 | Usa un nivel simulado en lugar de consultar RS-485 |
+| `WATER_SENSOR_TEST_LEVEL` | 80 | Nivel enviado cuando la simulación está activa |
 | `FULL_TANK_VALUE` | 120 | Valor de tanque lleno |
 | `PENDULUM_UPPER_VALUE` | 75% de lleno | Límite superior del modelo péndulo |
 | `EMPTY_TANK_VALUE` | 10% de lleno | Límite inferior del modelo péndulo |
@@ -180,6 +209,9 @@ Las constantes de hardware y temporización están al principio de
 Al cambiar pines, actualiza tanto las constantes como el cableado físico.
 Después de cambiar el protocolo o el formato del paquete, actualiza ambos
 nodos antes de probar la comunicación.
+Para usar el sensor RS-485, cambia `WATER_SENSOR_TEST_MODE` a `0` en
+[`main/main.cpp`](./main/main.cpp); para ajustar el valor simulado, cambia
+`WATER_SENSOR_TEST_LEVEL`. Estos parámetros ya no dependen de `sdkconfig`.
 
 ## Cómo extender el firmware
 
