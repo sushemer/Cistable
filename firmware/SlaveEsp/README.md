@@ -107,7 +107,7 @@ La tarjeta usa `SPI3_HOST` para no compartir el bus `SPI2_HOST` de la BNO08x:
 | MISO | 13 |
 | MOSI | 12 |
 | SCLK | 14 |
-| CS | 27 |
+| CS | 19 |
 
 El registrador crea `/sdcard/LTR_CAL_YYYYMMDD_HHMMSS.csv` al recibir la primera
 muestra con fecha y hora GPS válidas. Las fechas se convierten de UTC a

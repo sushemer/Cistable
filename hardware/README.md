@@ -69,7 +69,7 @@ pines no son los que usa la compilación vigente.
 |---|---|---:|
 | BNO08x, SPI2 | MOSI / MISO / SCLK | 33 / 25 / 26 |
 | BNO08x | CS / HINT / RST | 32 / 22 / 23 |
-| microSD de calibración, SPI3 | MISO / MOSI / SCLK / CS | 13 / 12 / 14 / 27 |
+| microSD de calibración, SPI3 | MISO / MOSI / SCLK / CS | 13 / 12 / 14 / 19 |
 | RS-485, UART2 | TX / RX | 17 / 18 |
 | Relé del sensor de nivel | Control activo en nivel alto | 4 |
 

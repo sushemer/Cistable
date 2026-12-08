@@ -90,7 +90,7 @@
 #define PIN_SD_MISO GPIO_NUM_13
 #define PIN_SD_MOSI GPIO_NUM_12
 #define PIN_SD_SCLK GPIO_NUM_14
-#define PIN_SD_CS GPIO_NUM_27
+#define PIN_SD_CS GPIO_NUM_19
 
 /*
 // ESP32-S3
