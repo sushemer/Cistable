@@ -2,7 +2,7 @@
 
 Firmware ESP-IDF utilizado en la primera prueba del GPS6MV2. 
 
-La información general está en el [README principal](../../README.md) y el resumen de la prueba en el [README de prueba 01](../README.md).
+La información general está en el [README principal](../../) y el resumen de la prueba en el [README de prueba 01](../).
 
 El programa está basado en `uart_echo`, recibe sentencias NMEA por UART y procesa las familias `GxRMC` y `GxGGA`.
 
@@ -56,4 +56,4 @@ de perder la señal. Puede tardar desde unos segundos hasta varios minutos.
 Reiniciar o cargar nuevamente el programa del ESP32 no siempre obliga al GPS a
 buscar desde cero. Si el módulo permaneció encendido, puede conservar sus datos
 y continuar enviando posiciones.
-Los resultados de este firmware corresponden a la [prueba 01](../README.md).
+Los resultados de este firmware corresponden a la [prueba 01](../).

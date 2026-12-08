@@ -10,6 +10,9 @@ El master:
 - Lee y valida la velocidad/posición de un GPS6MV2 por UART.
 - Calcula el `Load Transfer Ratio` (LTR), riesgos estáticos y dinámicos, velocidad segura y efecto del movimiento del agua.
 - Muestra el estado en una pantalla ST7796S usando LVGL.
+- Inicia, además, un cliente Wi-Fi/UDP auxiliar para reportes y comandos de un
+  servicio local externo. Esta ruta no es el enlace entre los nodos y su
+  receptor no está incluido en el repositorio.
 
 > Este documento describe el estado actual del código. Antes de cambiar el cableado o el protocolo inalámbrico, hay que actualizar tanto este proyecto como el firmware del nodo trasero.
 
@@ -50,6 +53,7 @@ El punto de entrada está en [`main/main.c`](main/main.c). `app_main()` crea los
 | [`main/modules/display/`](main/modules/display/) | Driver ST7796S, LVGL, interfaz de riesgo e imágenes de vehículos. |
 | [`Apoyo/field_espnow/`](Apoyo/field_espnow/) | Inicialización de Wi-Fi/ESP-NOW y cola de recepción. |
 | [`Apoyo/imu_bno085/`](Apoyo/imu_bno085/) | Adaptador C++ del driver externo de la BNO085. |
+| [`main/network_client.c`](main/network_client.c) | Cliente auxiliar Wi-Fi/UDP y recepción de comandos locales. |
 | [`CMakeLists.txt`](CMakeLists.txt) | Componentes externos y configuración del proyecto ESP-IDF. |
 | [`main/CMakeLists.txt`](main/CMakeLists.txt) | Fuentes, includes y dependencias del componente principal. |
 
@@ -115,6 +119,11 @@ La pantalla ST7796S es de 320x480 y usa SPI2. Sus señales específicas se encue
 
 El botón de selección de vehículo está en GPIO1, con pull-up interno y activo en nivel bajo. Está definido en [`main/modules/display/interface.c`](main/modules/display/interface.c).
 
+La pantalla táctil está desactivada por defecto. Si se habilita, el driver
+configura su CS en GPIO15, que coincide con la señal INT de la IMU; por tanto,
+no debe activarse sin resolver primero ese conflicto de cableado. El firmware
+actual no configura buzzer ni LEDs de estado.
+
 ## 4. Protocolo del nodo trasero
 
 Cada trama ESP-NOW válida debe tener exactamente `sizeof(TankPayload)` bytes: actualmente **17 bytes**, sin padding, porque la estructura está marcada como `packed`.
@@ -135,17 +144,34 @@ Flags definidos en [`main/tank_payload.h`](main/tank_payload.h):
 El canal ESP-NOW está fijado a `1` en `main.c` (`ESPNOW_CHANNEL`). El master registra su MAC al arrancar. El tiempo máximo aceptado sin recibir datos del esclavo es de tres segundos (`SENSOR_TIMEOUT_US`).
 
 Al recibir una trama válida del Slave, el Master registra dinámicamente la MAC
-STA de origen como peer y envía `MasterTelemetryPayload` cada 100 ms. La fecha y
+STA de origen como peer y envía `MasterTelemetryPayload` de **46 bytes** cada
+100 ms. La fecha y
 hora se copian de los campos UTC RMC ya analizados por `gps_module`; el flag
 `gps_time_valid` solo se activa cuando el fix/velocidad y fecha/hora RMC son
-válidos. Cada nodo mantiene como máximo un envío ESP-NOW pendiente y omite
-muestras si el callback de radio todavía no confirma el envío anterior.
+válidos. El payload incluye velocidad, LTR firmado/absoluto/predicho,
+aceleración lateral efectiva, roll/pitch medios, nivel porcentual, riesgo y
+calidad de sensores; el orden exacto está en
+[`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h).
+Cada nodo mantiene como máximo un envío ESP-NOW pendiente y omite muestras si
+el callback de radio todavía no confirma el envío anterior.
 
 El Slave guarda esas muestras en un CSV de calibración en microSD y convierte
 la hora UTC a `America/Tijuana`. El formato binario compartido se define en
 [`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h).
 
 **Regla importante:** si se modifica `TankPayload`, modificar también el emisor y mantener idénticos el orden, tipos, unidades y tamaño de la estructura.
+
+### Cliente Wi-Fi/UDP auxiliar
+
+`network_init_task` espera a que ESP-NOW esté inicializado y luego inicia el
+cliente declarado en `main/network_client.c`. Este escanea durante hasta 10 s
+el SSID `Cisterna_LTR_AP` (configurado en
+[`../shared/network_protocol.h`](../shared/network_protocol.h)); al conectarse,
+envía reportes UDP a `192.168.4.1:5000`, con intervalo inicial de 2 s, y
+escucha comandos locales, incluida la configuración del tanque `0x2D`.
+Si el servicio no está disponible, se registra el timeout; el cálculo y el
+intercambio ESP-NOW continúan. El receptor de estos datagramas no forma parte
+del repositorio y no se requiere conexión celular ni a la nube.
 
 ## 5. Cálculo de telemetría y riesgos
 
@@ -157,10 +183,14 @@ Los parámetros físicos y umbrales están agrupados al inicio de [`main/main.c`
 | `VEHICLE_WHEELBASE_M` | 3.80 m | Distancia entre ejes. |
 | `VEHICLE_GROSS_MASS_KG` | 5443 kg | Masa usada en el modelo del vehículo. |
 | `CG_HEIGHT_EMPTY_M` / `CG_HEIGHT_FULL_M` | 1.20 / 1.50 m | Altura del centro de gravedad según llenado. |
+| `WATER_TANK_SEMI_AXIS_A_M` / `WATER_TANK_SEMI_AXIS_B_M` | 1.10 / 0.62 m | Semiejes de la sección elíptica del tanque. |
+| `WATER_TANK_LENGTH_M` | 3.04 m | Longitud del tanque usada por el modelo de volumen. |
+| `WATER_SENSOR_FULL_SCALE` | 120 | Escala máxima de la lectura de nivel. |
 | `STATIC_RISK_LTR_THRESHOLD` | 0.35 | Umbral de advertencia estática. |
 | `PITCH_LTR_WARNING_THRESHOLD` | 0.45 | Umbral de advertencia longitudinal. |
 | `CRITICAL_LTR_THRESHOLD` | 0.80 | Umbral crítico. |
 | `STATIC_RISK_ROLL_THRESHOLD_DEG` | 8° | Umbral de inclinación lateral. |
+| `PITCH_DEADBAND_DEG` / `STATIC_PITCH_RISK_THRESHOLD_DEG` | 10° / 15° | Banda muerta y umbral de riesgo longitudinal. |
 | `REFERENCE_TURN_RADIUS_M` | 45 m | Radio usado para la predicción de giro. |
 
 El módulo [`main/modules/ltr/ltr_module.h`](main/modules/ltr/ltr_module.h) usa:
@@ -201,8 +231,14 @@ El tare no corrige el sensor físicamente; solo resta el promedio inicial. La fu
 | `espnow_init` | 3 | 4096 | Inicializa/reintenta ESP-NOW. |
 | `rollover_sensor` | 5 | 8192 | Recibe sensores, calcula telemetría y registra datos. |
 | `rollover_gui` | 2 | 4096 | Obtiene GPS y actualiza la pantalla. |
+| `network_init` | 2 | 4096 | Inicia el cliente auxiliar después de ESP-NOW. |
 
 La telemetría compartida (`s_telemetry`, IMU frontal y datos traseros) se protege con `s_data_mutex`. Si se añade una lectura o escritura a esas variables desde otra tarea, usar el mismo mutex. LVGL tiene además su propio bloqueo interno en el módulo de pantalla.
+
+Además, `gps_module_start()` crea `gps_reader` (prioridad 5, pila 6144), el
+driver BNO085 crea su tarea de servicio, y el puerto de pantalla crea `LVGL`
+(prioridad 2, pila 8192). Esas tareas pertenecen a sus módulos y no se crean
+directamente en `app_main()`.
 
 ## 7. Compilar, grabar y monitorizar
 
@@ -274,6 +310,6 @@ Editar las constantes al principio de [`main/main.c`](main/main.c), documentar l
 
 Las dependencias declaradas directamente están en [`main/idf_component.yml`](main/idf_component.yml): LVGL 9.3.0 y el driver ST7796. Los componentes propios adicionales se conectan desde [`CMakeLists.txt`](CMakeLists.txt).
 
-El driver externo de BNO08x se documenta en [`Apoyo/README.md`](Apoyo/README.md). Si falta `Apoyo/components/esp32_BNO08x`, instalarlo según esas instrucciones antes de compilar.
+El driver externo de BNO08x se documenta en [`Apoyo/README.md`](Apoyo/). Si falta `Apoyo/components/esp32_BNO08x`, instalarlo según esas instrucciones antes de compilar.
 
 No editar el contenido de `build/` ni de `managed_components/` para corregir el firmware. Son artefactos generados o dependencias administradas; los cambios permanentes deben hacerse en `main/`, `Apoyo/`, `CMakeLists.txt`, `main/CMakeLists.txt`, `main/idf_component.yml` o mediante `menuconfig`.

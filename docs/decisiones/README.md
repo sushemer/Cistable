@@ -20,8 +20,9 @@ sensores, el cálculo local ni la presentación de información al operador.
 **Decisión.** Mantener en los ESP32 el procesamiento de sensores y la
 telemetría necesaria para la operación local. No requerir red celular, conexión
 a Internet, nube ni base de datos remota para iniciar el sistema o ejecutar sus
-funciones embarcadas. El punto de acceso y la telemetría local de ApEsp son
-servicios dentro del vehículo, no una dependencia de nube.
+funciones embarcadas. El código inicia además un cliente Wi-Fi/UDP que busca
+un servicio local externo; su ausencia no impide ESP-NOW ni el cálculo local.
+El receptor de ese tráfico no está incluido en este repositorio.
 
 **Consecuencias.** El comportamiento principal debe seguir disponible sin
 cobertura externa. La sincronización o exportación de registros, si se añade,
@@ -53,12 +54,15 @@ no es el enlace entre Master y Slave.
 implementación actual mide **17 bytes**. Algunos documentos y diagramas del
 respaldo muestran paquetes anteriores de 29 bytes, dos IMU traseras u otras
 configuraciones. Esos formatos son históricos y no deben usarse para modificar
-el firmware vigente. Antes de cambiar el protocolo, contrasta
+el firmware vigente. El código conserva también una ruta local auxiliar
+Wi-Fi/UDP hacia un servicio externo; no reemplaza el enlace entre nodos y su
+receptor no está incluido aquí. Antes de cambiar el protocolo, contrasta
 [`docs/protocolos/`](../protocolos) con los dos extremos actuales.
 
 ## ADR-003: ESP32-S3 en lugar del ESP32 clásico o Raspberry Pi 5
 
-- **Estado:** vigente para MasterEsp y SlaveEsp.
+- **Estado:** decisión de diseño para ambos nodos; la configuración actual del
+  Slave aún no coincide con esta decisión.
 - **Antecedentes:** comparativa `Dispositivos/ESP32s/ESP32s.docx` y pruebas de
   concepto del taller 5.
 
@@ -79,7 +83,11 @@ para el inicio del enlace ESP-NOW en aquella prueba, frente a intervalos
 mayores observados para las otras alternativas probadas. Es un resultado de
 esa configuración, no una garantía del tiempo de arranque en frío de cualquier
 versión del producto. El menor consumo frente a Raspberry Pi 5 es un criterio
-comparativo, no una medición de consumo de la unidad instalada.
+comparativo, no una medición de consumo de la unidad instalada. En el árbol
+actual, `MasterEsp/sdkconfig` selecciona ESP32-S3, pero
+`SlaveEsp/sdkconfig` selecciona ESP32 clásico y `main.cpp` usa su mapa de
+pines de esa placa. El objetivo real del Slave debe confirmarse antes de
+compilar o cablear; no se debe asumir que ya se migró a ESP32-S3.
 
 ## ADR-004: buses de sensores y adquisición local
 
@@ -102,11 +110,12 @@ válida.
 | Nodo | Implementación documentada |
 |---|---|
 | MasterEsp | `SPI2_HOST` para la pantalla y `SPI3_HOST` para la BNO085 frontal. GPS6MV2 por UART2. |
-| SlaveEsp | La BNO08x actual usa `SPI2_HOST`; QDY30A por UART2/RS-485, Modbus RTU a 9600 baudios, 8N1, dirección 1 y registro `0x0004`; el relé controla su alimentación. |
+| SlaveEsp | BNO08x en `SPI2_HOST`, microSD en `SPI3_HOST`; QDY30A por UART2/RS-485, Modbus RTU a 9600 baudios, 8N1, dirección 1 y registro `0x0004`; GPIO4 conmuta el relé. El `sdkconfig` vigente selecciona ESP32 clásico. |
 
 El taller 8 contiene una asignación preliminar de pines que no coincide en
 todas las señales con el firmware actual. En particular, no se debe inferir
-que SlaveEsp utilice `SPI3_HOST`: su README vigente describe SPI2 para la IMU.
+que SlaveEsp utilice `SPI3_HOST` para la IMU: su README vigente describe
+`SPI2_HOST` para la IMU y `SPI3_HOST` para la microSD.
 Consulta los mapas actuales en
 [`MasterEsp/README.md`](../../firmware/MasterEsp) y
 [`SlaveEsp/README.md`](../../firmware/SlaveEsp).

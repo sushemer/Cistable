@@ -7,4 +7,4 @@ pertinentes, archivos de configuración de ejemplo.
 No guardes credenciales ni datos personales. Conserva los registros originales
 sin modificarlos y documenta el formato de entrada, las dependencias, el
 comando ejecutado y la ubicación del resultado. Las pruebas de comunicación
-están indexadas en [`../../README.md`](../../README.md).
+están indexadas en [`../../README.md`](../../).

@@ -9,22 +9,27 @@ y los registros de ensayos se conservan en sus respectivas carpetas.
 
 Los proyectos de producción se desarrollan con **ESP-IDF 5.5.2**:
 
-- [`MasterEsp`](firmware/MasterEsp): nodo de cabina ESP32-S3; integra
+- [`MasterEsp`](firmware/MasterEsp/): nodo de cabina ESP32-S3; integra
   IMU, GPS, pantalla y recepción ESP-NOW.
-- [`SlaveEsp`](firmware/SlaveEsp): nodo de cisterna ESP32-S3; lee la
-  IMU y el sensor de nivel mediante RS-485/Modbus RTU y transmite por ESP-NOW.
-- [`shared`](firmware/shared): protocolo y estructuras de red
-  compartidas.
+- [`SlaveEsp`](firmware/SlaveEsp/): nodo de cisterna; el `sdkconfig` actual
+  selecciona ESP32 clásico. Lee la IMU y el sensor de nivel por RS-485/Modbus
+  RTU y transmite por ESP-NOW.
+- [`shared`](firmware/shared/): estructuras compartidas para ESP-NOW y para
+  el servicio auxiliar de telemetría UDP.
 
-El paquete entre los nodos Master y Slave es `TankPayload`, una estructura
-empaquetada de **17 bytes**. El cableado, los estados de sensores y las
-limitaciones actuales se documentan en los README de cada proyecto.
+El enlace principal entre Master y Slave es ESP-NOW en el canal 1. El paquete
+de sensores `TankPayload` mide **17 bytes** y la respuesta de telemetría del
+Master mide **46 bytes**. El código también conserva un cliente Wi-Fi/UDP
+auxiliar que busca un servicio local; no es necesario para el intercambio
+ESP-NOW ni para el cálculo local. No hay un firmware servidor de ese servicio
+en este repositorio. El cableado, los estados de sensores y las limitaciones
+actuales se documentan en los README de cada proyecto.
 
 ## Organización
 
 | Carpeta | Contenido |
 |---|---|
-| [`firmware/`](firmware/) | Proyectos ESP-IDF activos: MasterEsp, SlaveEsp, ApEsp y shared. |
+| [`firmware/`](firmware/) | Proyectos ESP-IDF activos: MasterEsp, SlaveEsp y tipos compartidos. |
 | [`sensores/`](sensores/) | Proyectos independientes para probar agua, GPS e IMU. |
 | [`pruebas/`](pruebas/) | Ensayos de dispositivos, comunicaciones y evidencias. |
 | [`hardware/`](hardware/) | Diagramas y conexiones de los nodos. |

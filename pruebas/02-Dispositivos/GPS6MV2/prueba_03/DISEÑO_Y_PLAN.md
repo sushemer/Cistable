@@ -29,5 +29,5 @@ cargado, el puerto serie y la configuración física. No abras el mismo puerto
 COM simultáneamente desde el monitor ESP-IDF y el registrador.
 
 El procedimiento concreto y las rutas de firmware/utilidades se describen en
-[`README.md`](README.md). Cualquier decisión para filtrar o combinar señales
+[`README.md`](./). Cualquier decisión para filtrar o combinar señales
 debe apoyarse en resultados repetibles y quedar registrada por separado.

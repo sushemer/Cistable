@@ -118,7 +118,7 @@ I (10299) wifi station: Failed to connect to SSID:myssid, password:mypassword
 
 ## Running the example on ESP Chips without Wi-Fi
 
-This example can run on ESP Chips without Wi-Fi using ESP-Hosted. See the [Two-Chip Solution](../../README.md#wi-fi-examples-with-two-chip-solution) section in the upper level `README.md` for information.
+This example can run on ESP Chips without Wi-Fi using ESP-Hosted. See the [Two-Chip Solution](../../#wi-fi-examples-with-two-chip-solution) section in the upper level `README.md` for information.
 
 ## Troubleshooting
 

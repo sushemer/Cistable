@@ -1,7 +1,9 @@
 # SlaveEsp - Nodo de tanque
 
-Firmware para un **ESP32-S3** que mide la inclinación y aceleración lateral de
-un vehículo mediante una IMU **BNO08x**, lee el nivel de un tanque por
+Firmware del nodo de cisterna. El `sdkconfig` vigente selecciona un
+**ESP32 clásico** (objetivo `esp32`), aunque `main.cpp` conserva un bloque
+alternativo comentado para ESP32-S3. Mide la inclinación y aceleración lateral
+mediante una IMU **BNO08x**, lee el nivel del tanque por
 **RS-485/Modbus RTU**, controla la alimentación del sensor de nivel mediante un
 relé y envía los datos a otro nodo usando **ESP-NOW**.
 
@@ -29,8 +31,8 @@ El punto de entrada y la mayor parte de la lógica están en
 
 ## Requisitos
 
-- ESP32-S3.
-- ESP-IDF 5.x configurado en el entorno.
+- ESP32 clásico con el objetivo `esp32`.
+- ESP-IDF 5.5.2 configurado en el entorno.
 - Sensor BNO08x conectado en modo SPI.
 - Sensor de nivel compatible con la consulta Modbus utilizada por el firmware.
 - Transceptor RS-485 y un relé compatible con el nivel lógico del GPIO.
@@ -46,15 +48,16 @@ esta versión.
 
 | Señal | GPIO |
 |---|---:|
-| SPI MOSI | 3 |
-| SPI MISO | 16 |
-| SPI SCK | 15 |
-| CS | 10 |
-| HINT | 11 |
-| RST | 12 |
+| SPI MOSI | 33 |
+| SPI MISO | 25 |
+| SPI SCK | 26 |
+| CS | 32 |
+| HINT | 22 |
+| RST | 23 |
 
-El bus SPI usa `SPI2_HOST` a 3 MHz. Los pines se definen al inicio de
-[`main/main.cpp`](./main/main.cpp).
+El bus SPI usa `SPI2_HOST` a 3 MHz. Estos son los defines activos al inicio de
+[`main/main.cpp`](./main/main.cpp); el bloque ESP32-S3 alternativo está
+comentado y no corresponde al `sdkconfig` actual.
 
 ### RS-485 / Modbus
 
@@ -92,6 +95,8 @@ El canal y la MAC deben coincidir con la configuración del nodo receptor.
 El Master aprende la MAC STA del Slave del paquete de sensores entrante y
 responde con `MasterTelemetryPayload` cada 100 ms. Ambos proyectos comparten el
 protocolo definido en `../shared/master_telemetry_payload.h`.
+El Slave valida el paquete de respuesta de **46 bytes** y lo entrega a la cola
+del registrador microSD.
 
 ### MicroSD de calibración LTR
 
@@ -99,10 +104,10 @@ La tarjeta usa `SPI3_HOST` para no compartir el bus `SPI2_HOST` de la BNO08x:
 
 | Señal | GPIO |
 |---|---:|
-| MISO | 37 |
-| MOSI | 35 |
-| SCLK | 36 |
-| CS | 38 |
+| MISO | 13 |
+| MOSI | 12 |
+| SCLK | 14 |
+| CS | 27 |
 
 El registrador crea `/sdcard/LTR_CAL_YYYYMMDD_HHMMSS.csv` al recibir la primera
 muestra con fecha y hora GPS válidas. Las fechas se convierten de UTC a
@@ -113,10 +118,11 @@ soporte de nombres largos habilitado (`CONFIG_FATFS_LFN_HEAP=y`).
 
 ## Compilación, carga y monitor serie
 
-Desde una terminal con el entorno de ESP-IDF habilitado:
+Desde una terminal con el entorno de ESP-IDF habilitado y en
+`firmware/SlaveEsp/`:
 
 ```powershell
-idf.py set-target esp32s3
+idf.py set-target esp32
 idf.py build
 idf.py -p COMx flash
 idf.py -p COMx monitor
@@ -145,6 +151,8 @@ Sustituye `COMx` por el puerto real de la placa. El proyecto se define en
      paquete cada 20 ms.
    - `sd_logger_task`: escribe las muestras recibidas en una tarea de baja
      prioridad, separada del ciclo ESP-NOW y del bus SPI de la IMU.
+   - La inicialización crea además el cliente Wi-Fi/UDP auxiliar, que usa su
+     propia tarea de reporte.
 3. Mantiene el programa ejecutándose en las tareas; `app_main()` no contiene un
    bucle principal adicional.
 
@@ -180,10 +188,17 @@ Bits de `sensor_status_flags`:
 
 - Bit 0 (`0x01`): IMU válida y actualizada en los últimos 500 ms.
 - Bit 1 (`0x02`): última lectura RS-485 válida.
+- Bit 2 (`0x04`): el nivel reportado es simulado.
 
 Si se cambia el orden, tipo o empaquetado de los campos, también debe cambiarse
 el receptor. El `static_assert` de `main.cpp` ayuda a detectar cambios de
 tamaño durante la compilación.
+
+El mensaje de retorno `MasterTelemetryPayload` tiene **46 bytes** e incluye
+`magic`, validez y fecha/hora UTC, velocidad, LTR firmado/absoluto/predicho,
+aceleración lateral efectiva, roll/pitch medios, nivel porcentual, estado de
+riesgo y banderas de calidad. La definición y el desplazamiento de cada campo
+están en [`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h).
 
 ## Parámetros que se modifican con frecuencia
 
@@ -198,13 +213,17 @@ Las constantes de hardware y temporización están al principio de
 | `SENSOR_OFF_TIME_MS` | 60000 | Tiempo apagado del sensor |
 | `MODBUS_POLL_PERIOD_MS` | 1000 | Periodo de consulta Modbus |
 | `WATER_SENSOR_TEST_MODE` | 1 | Usa un nivel simulado en lugar de consultar RS-485 |
-| `WATER_SENSOR_TEST_LEVEL` | 80 | Nivel enviado cuando la simulación está activa |
+| `WATER_SENSOR_TEST_LEVEL` | 120 | Nivel enviado cuando la simulación está activa |
 | `FULL_TANK_VALUE` | 120 | Valor de tanque lleno |
-| `PENDULUM_UPPER_VALUE` | 75% de lleno | Límite superior del modelo péndulo |
-| `EMPTY_TANK_VALUE` | 10% de lleno | Límite inferior del modelo péndulo |
-| `LEVEL_HYSTERESIS` | 5 | Histéresis para evitar cambios rápidos |
+| `PENDULUM_UPPER_VALUE` | 90 (75% de lleno) | Límite superior del modelo péndulo |
+| `EMPTY_TANK_VALUE` | 12 (10% de lleno) | Límite inferior del modelo péndulo |
+| `slosh_disable_low_value` | 6 (5% de lleno) | Umbral inferior de histéresis al salir del modelo péndulo |
 | `REPORT_INTERVAL_US` | 10000 | Reportes de IMU a 100 Hz |
 | `ESPNOW_SEND_INTERVAL_MS` | 20 | Periodo de transmisión |
+
+`WATER_SENSOR_TEST_MODE` está activado en el código actual y sustituye las
+lecturas Modbus por el nivel simulado de 120. La tarea sigue conmutando el
+relé; cambia el modo a `0` para probar el sensor físico.
 
 Al cambiar pines, actualiza tanto las constantes como el cableado físico.
 Después de cambiar el protocolo o el formato del paquete, actualiza ambos
@@ -212,6 +231,16 @@ nodos antes de probar la comunicación.
 Para usar el sensor RS-485, cambia `WATER_SENSOR_TEST_MODE` a `0` en
 [`main/main.cpp`](./main/main.cpp); para ajustar el valor simulado, cambia
 `WATER_SENSOR_TEST_LEVEL`. Estos parámetros ya no dependen de `sdkconfig`.
+
+## Cliente Wi-Fi/UDP auxiliar
+
+El proyecto también compila e inicia `main/network_client.c`. Busca durante
+hasta 10 s el SSID `Cisterna_LTR_AP` definido en
+[`../shared/network_protocol.h`](../shared/network_protocol.h); si obtiene IP,
+envía reportes UDP a `192.168.4.1:5000` y escucha comandos, incluidos los de
+configuración. El intervalo inicial de reporte es 2 s. Si no encuentra el
+servicio local, el log indica timeout y ESP-NOW sigue operando en el canal 1.
+El receptor UDP no está incluido en el repositorio.
 
 ## Cómo extender el firmware
 

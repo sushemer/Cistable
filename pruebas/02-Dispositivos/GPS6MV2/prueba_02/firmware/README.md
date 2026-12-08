@@ -1,6 +1,6 @@
 # Firmware de la prueba 02 — GPS sin IMU
 
-Firmware ESP-IDF para evaluar el GPS6MV2 HW-248 conectado a un ESP32. El ESP32 envía diagnósticos por USB; el [script de apoyo](../../apoyo/README.md) guarda los registros en la laptop.
+Firmware ESP-IDF para evaluar el GPS6MV2 HW-248 conectado a un ESP32. El ESP32 envía diagnósticos por USB; el [script de apoyo](../../apoyo/) guarda los registros en la laptop.
 
 ## Funcionamiento
 
@@ -33,7 +33,7 @@ Los parámetros se editan directamente en `main/gps_config.h` y se aplican al re
 
 ## Referencias
 
-- [README general del GPS6MV2](../../README.md).
+- [README general del GPS6MV2](../../).
 - [UART de ESP-IDF 5.5](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32/api-reference/peripherals/uart.html): buffers, recepción y errores UART.
 - [Ejemplo NMEA de Espressif](https://github.com/espressif/esp-idf/tree/master/examples/peripherals/uart/nmea0183_parser): ejemplo oficial de recepción y procesamiento NMEA. Es una referencia de estructura, no el origen de los filtros de este proyecto.
 - [Hoja técnica u-blox NEO-6](https://content.u-blox.com/sites/default/files/products/documents/NEO-6_DataSheet_%28GPS.G6-HW-09005%29.pdf): consultar si el receptor montado en la placa HW-248 corresponde a la familia NEO-6; verificar la identificación del módulo.

@@ -62,13 +62,13 @@ longitud fija de 0.50/1.00 m represente la cisterna. Esos son pendientes de iden
 | Modos longitudinales y ondas viajeras | Dodge (2000), Sec. 1.6 | No implementado | Péndulo longitudinal fijo | Puede fallar ante impactos en los extremos si `L/(2a)` es grande. |
 | Selección sólido/péndulo con histéresis | Zheng/Li, zona de llenado parcial | Implementado | `SlaveEsp:model_for_level` | Cubre 10--75 % y tiene histéresis solo en el extremo bajo; no reemplaza una parametrización continua. |
 | 100 Hz IMU y 50 Hz ESP-NOW | Restricción de muestreo del sistema | Implementado | `SlaveEsp/main.cpp` | 100 Hz es ampliamente superior a 1--5 Hz esperables; 50 Hz debe verificarse frente a latencia y jitter. |
-| Configuración remota `0x2D` | Requisito de operación, no una ecuación bibliográfica | Implementado parcialmente | `network_client.c`, `network_protocol.h`, ambos `network_apply_tank_config` | Master carga dimensiones; Slave solo usa `full_tank_value`. |
+| Configuración remota `0x2D` | Requisito de operación, no una ecuación bibliográfica | Implementado parcialmente | `main/network_client.c`, `../../shared/network_protocol.h`, ambos `network_apply_tank_config` | Master carga dimensiones; Slave solo usa `full_tank_value`. |
 
 ## 3. Análisis de lo aplicado
 
 ### 3.1 LTR, compensación gravitacional y umbrales
 
-En [`ltr_module.c`](C:/Users/gaela/OneDrive/Documentos/Embebidos%202/Proyecto/Version%20Fundamentada/MasterEsp/main/modules/ltr/ltr_module.c)
+En [`ltr_module.c`](main/modules/ltr/ltr_module.c)
 la función `ltr_calculate` convierte roll a radianes y calcula:
 
 ```text
@@ -81,7 +81,7 @@ del sistema no vuelven a restar `g`. `ltr_max_safe_lateral_accel` despeja el mar
 un LTR objetivo y sirve para velocidad en una curva de radio `45 m`; esa velocidad es una
 envolvente estática, no una predicción de maniobra completa.
 
-En [`main.c`](C:/Users/gaela/OneDrive/Documentos/Embebidos%202/Proyecto/Version%20Fundamentada/MasterEsp/main/main.c)
+En [`main.c`](main/main.c)
 las constantes por defecto son: trocha `1.60 m`, batalla `3.80 m`, masa `5443 kg`,
 `h_CG=1.20--1.50 m`, advertencia estática `0.35`, advertencia longitudinal `0.45`,
 crítico `0.80`, radio `45 m`. La altura se interpola con el porcentaje de volumen
@@ -217,7 +217,7 @@ como sustituto del impacto de frenado.
 ### 4.6 Parametrización operativa
 
 `NETWORK_CMD_TANK_CONFIG (0x2D)` ya se valida y llega al Master mediante
-`network_client.c`. El Master actualiza trocha, alturas de CG, escala del sensor y
+`main/network_client.c`. El Master actualiza trocha, alturas de CG, escala del sensor y
 dimensiones; el Slave solo actualiza `full_tank_value` y sus umbrales 10/75 %. Además, el Master usa `WATER_LEVEL_OVERRIDE=-1` para aceptar el nivel recibido del Slave;
 el Slave puede seguir usando `WATER_SENSOR_TEST_MODE=1` si se desea simular únicamente su
 sensor de agua.
