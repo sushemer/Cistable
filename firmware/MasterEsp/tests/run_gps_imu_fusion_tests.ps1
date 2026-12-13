@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $testsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $masterDir = Split-Path -Parent $testsDir
-$gpsDir = Join-Path $masterDir 'main/modules/gps'
+$gpsDir = Join-Path $masterDir 'main\modules\gps'
 $driverDir = Join-Path $gpsDir 'driver'
 $testSource = Join-Path $testsDir 'gps_imu_fusion_test.c'
 $fusionSource = Join-Path $gpsDir 'gps_imu_fusion.c'
@@ -28,4 +28,3 @@ finally {
         Remove-Item -LiteralPath $binaryPath -Force
     }
 }
-

@@ -56,12 +56,18 @@ esp_err_t field_espnow_init(uint8_t channel){
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
     err = esp_event_loop_create_default();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
+    esp_netif_t *sta_netif = esp_netif_create_default_wifi_sta();
+    if (sta_netif == NULL) return ESP_ERR_NO_MEM;
 
     const wifi_init_config_t wifi_config = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&wifi_config), TAG, "Wi-Fi init");
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "Wi-Fi storage");
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "Wi-Fi mode");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start");
+    esp_err_t dhcp_result = esp_netif_dhcpc_start(sta_netif);
+    if (dhcp_result != ESP_OK && dhcp_result != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "No se pudo iniciar DHCP: %s", esp_err_to_name(dhcp_result));
+    }
     ESP_RETURN_ON_ERROR(esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE), TAG, "Canal Wi-Fi");
     ESP_RETURN_ON_ERROR(esp_now_init(), TAG, "ESP-NOW init");
 

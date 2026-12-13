@@ -1,11 +1,9 @@
 # GPS del master
 
-Este módulo reutiliza el parser NMEA, la UART y la validación de la prueba 02. gps_module ejecuta la recepción en una tarea y publica la última muestra para la pantalla y el coordinador. Los pines y criterios se editan en driver/gps_config.h.
+Este módulo reutiliza el parser NMEA, la UART y la validación GPS. `gps_module` ejecuta la recepción en una tarea y publica una copia coherente de la última muestra; los pines y criterios se editan en `driver/gps_config.h`.
 
-La velocidad GPS solo se marca utilizable cuando RMC y GGA son recientes, válidas y coinciden en época; además, GGA debe reportar fix, al menos cuatro satélites y HDOP dentro del límite de `gps_config.h`. `gps_validation_state_name()` expone `SIN_DATOS`, `SIN_FIX`, `FIX_DEGRADADO`, `FIX_VALIDO` o `DATO_OBSOLETO`, junto con el motivo del resultado.
+La velocidad GPS solo se utiliza en telemetría cuando RMC y GGA son recientes, válidas y coinciden en época; además, GGA debe reportar fix, al menos cuatro satélites y HDOP dentro del límite configurado. La muestra y la velocidad crudas del GPS no se modifican.
 
-Cada sentencia NMEA recibida también se conserva completa en `OTRO.CSV`, con tipo de sentencia, resultado del checksum y resultado del parseo. Así se puede distinguir una interrupción UART de una sentencia recibida con checksum inválido.
+`main.c` combina esa velocidad validada con las muestras nuevas de aceleración lineal de la IMU frontal a través de `gps_imu_fusion.c`. Si la IMU no está disponible o su muestra ya no es reciente, se conserva la velocidad GPS validada sin corrección. La fusión solo la corrige a cero cuando la velocidad GPS no supera 1 km/h y la aceleración lineal se mantiene en 0.20 m/s² o menos durante al menos 1 segundo. Una IMU aparentemente quieta no reemplaza una velocidad GPS superior a 1 km/h.
 
-La integración del Master combina una velocidad GPS utilizable con la aceleración lineal reciente de la BNO085 frontal mediante `gps_imu_fusion.c`. Solo corrige a cero una velocidad GPS de hasta 1 km/h después de confirmar aceleración lineal menor o igual a 0.20 m/s² durante 1 segundo. Si la IMU permanece quieta y el GPS supera 1 km/h, el estado marca la discrepancia como `GPS_SOSPECHOSO_IMU_QUIETA`, pero conserva la velocidad GPS porque aceleración baja no demuestra que el vehículo esté detenido. La velocidad cruda, la corregida, la calidad GPS y el estado de fusión se registran en `GPS.CSV` y `EVENT.CSV`.
-
-Los umbrales son experimentales y deben validarse con las capturas de patio y ventana; no equivalen a una navegación inercial ni sustituyen una validación con referencia externa.
+La velocidad corregida se usa para la telemetría/riesgo; la validez del fix, la posición, la hora y la muestra GPS que leen otros módulos siguen proviniendo del snapshot original. El estado de la fusión y las velocidades GPS cruda/corregida se muestran en el log `GPS/IMU`. Este criterio es experimental: no integra aceleración para estimar velocidad durante la marcha ni sustituye una validación con referencia externa.

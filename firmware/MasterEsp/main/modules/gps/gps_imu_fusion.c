@@ -12,7 +12,7 @@
 #define IMU_DATA_MAX_AGE_US                 1000000LL
 #define GPS_PREVIOUS_SAMPLE_MAX_AGE_US      2500000LL
 
-// sensor_task es el único dueño de este módulo; no se comparte entre tareas.
+// sensor_task es el único dueño de este estado; no se comparte entre tareas.
 static bool s_has_acceleration;
 static float s_acceleration_norm;
 static int64_t s_acceleration_sample_us;
@@ -150,8 +150,6 @@ gps_imu_fusion_result_t gps_imu_fusion_evaluate(float gps_speed_kmh,
         result.corrected_speed_kmh = 0.0f;
         result.state = "ESTACIONARIO_IMU";
     } else if (stationary) {
-        // Aceleración lineal baja no demuestra que un vehículo esté detenido.
-        // Se marca la discrepancia, pero se conserva la velocidad GPS medida.
         result.state = "GPS_SOSPECHOSO_IMU_QUIETA";
     } else if (s_acceleration_norm >= IMU_IMPACT_ACCEL_THRESHOLD_M_S2) {
         result.state = "VIBRACION_IMPACTO";
@@ -173,4 +171,3 @@ gps_imu_fusion_result_t gps_imu_fusion_evaluate(float gps_speed_kmh,
     }
     return result;
 }
-

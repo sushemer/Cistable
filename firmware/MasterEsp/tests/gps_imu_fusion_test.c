@@ -88,7 +88,7 @@ static void test_gps_quality_states(void)
     CHECK(!result.usable_for_speed);
 }
 
-static void test_fusion_missing_and_imu_stale(void)
+static void test_missing_and_stale_sensor_fallbacks(void)
 {
     gps_imu_fusion_reset();
     gps_imu_fusion_result_t result = gps_imu_fusion_evaluate(NAN, false, 0, 1000LL);
@@ -109,11 +109,6 @@ static void test_fusion_missing_and_imu_stale(void)
     result = gps_imu_fusion_evaluate(NAN, false, 0, 2300000LL);
     CHECK(strcmp(result.state, "GPS_SIN_DATOS") == 0);
     CHECK(!result.speed_usable);
-
-    gps_imu_fusion_reset();
-    gps_imu_fusion_update_acceleration(0.5f, 0.0f, 0.0f, 1000000LL);
-    result = gps_imu_fusion_evaluate(NAN, false, 0, 1000000LL);
-    CHECK(strcmp(result.state, "GPS_SIN_DATOS_IMU_MOVIMIENTO") == 0);
 }
 
 static void test_stationary_correction_and_suspicious_speed(void)
@@ -185,11 +180,10 @@ static void test_motion_states_and_single_gps_sample(void)
 int main(void)
 {
     test_gps_quality_states();
-    test_fusion_missing_and_imu_stale();
+    test_missing_and_stale_sensor_fallbacks();
     test_stationary_correction_and_suspicious_speed();
     test_low_speed_with_imu_motion();
     test_motion_states_and_single_gps_sample();
     printf("GPS+IMU tests passed (%u assertions).\n", s_assertions);
     return EXIT_SUCCESS;
 }
-

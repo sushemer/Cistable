@@ -39,10 +39,10 @@ GPS por UART2: TX del GPS a GPIO16 del ESP32. BNO085 por SPI:
 
 ## Registrar en Excel
 
-Desde PowerShell, ejecute los comandos desde la carpeta `prueba_04`:
+Desde PowerShell, situado en la raíz del repositorio, ejecute:
 
 ```powershell
-cd "C:\Users\SUSHEMER\OneDrive\Documentos\GitHub\Bomb\Cistable\pruebas\02-Dispositivos\GPS6MV2\prueba_04"
+Set-Location .\pruebas\02-Dispositivos\GPS6MV2\prueba_04
 py -m pip install -r apoyo\requirements.txt
 py apoyo\gps_imu_logger.py COM5 pruebas\prueba_04_ventana_01.xlsx
 ```

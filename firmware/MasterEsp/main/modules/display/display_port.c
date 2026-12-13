@@ -113,7 +113,9 @@ static void example_lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uin
     // because SPI LCD is big-endian, we need to swap the RGB bytes order
     lv_draw_sw_rgb565_swap(px_map, (offsetx2 + 1 - offsetx1) * (offsety2 + 1 - offsety1));
     // copy a buffer's content to a specific area of the display
+    if (s_spi2_mutex != NULL) xSemaphoreTake(s_spi2_mutex, portMAX_DELAY);
     esp_lcd_panel_draw_bitmap(panel_handle, offsetx1, offsety1, offsetx2 + 1, offsety2 + 1, px_map);
+    if (s_spi2_mutex != NULL) xSemaphoreGive(s_spi2_mutex);
 }
 
 #if CONFIG_EXAMPLE_LCD_TOUCH_ENABLED

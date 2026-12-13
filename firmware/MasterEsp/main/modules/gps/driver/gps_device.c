@@ -4,14 +4,17 @@
 #include "driver/uart.h"
 #include "esp_err.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 
 static QueueHandle_t uart_event_queue;
 static gps_device_stats_t stats;
 static size_t line_length;
 static bool dropping_line;
+SemaphoreHandle_t s_uart2_mutex;
 
 // Configura UART del GPS y crea la cola donde ESP-IDF informa errores de recepción.
 void gps_device_init(void){
+    if (s_uart2_mutex == NULL) s_uart2_mutex = xSemaphoreCreateMutex();
     const uart_config_t uart_config = {
         .baud_rate = GPS_UART_BAUD_RATE,
         .data_bits = UART_DATA_8_BITS,
@@ -59,34 +62,51 @@ static void poll_uart_events(void){
 
 // Lee bytes hasta completar una línea NMEA terminada en LF; descarta líneas demasiado largas.
 bool gps_device_read_line(char *line, size_t line_size, TickType_t timeout){
+    if (s_uart2_mutex != NULL) xSemaphoreTake(s_uart2_mutex, portMAX_DELAY);
     uint8_t byte = 0;
     poll_uart_events();
-    if (line == NULL || line_size < 2) return false;
+    if (line == NULL || line_size < 2) {
+        if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
+        return false;
+    }
 
     int received = uart_read_bytes(GPS_UART_PORT, &byte, 1, timeout);
-    if (received != 1) return false;
+    if (received != 1) {
+        if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
+        return false;
+    }
 
     if (byte == '\n') {
         if (dropping_line) {
             dropping_line = false;
             line_length = 0;
+            if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
             return false;
         }
-        if (line_length == 0) return false;
+        if (line_length == 0) {
+            if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
+            return false;
+        }
 
         line[line_length] = '\0';
         line_length = 0;
+        if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
         return true;
     }
-    if (dropping_line || byte == '\r') return false;
+    if (dropping_line || byte == '\r') {
+        if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
+        return false;
+    }
 
     if (line_length >= line_size - 1) {
         ++stats.overlong_lines;
         line_length = 0;
         dropping_line = true;
+        if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
         return false;
     }
     line[line_length++] = (char)byte;
+    if (s_uart2_mutex != NULL) xSemaphoreGive(s_uart2_mutex);
     return false;
 }
 

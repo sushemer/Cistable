@@ -3,4 +3,4 @@
 cmake_minimum_required(VERSION 3.16)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(TEST 1 IMU en C con esp-idf-lib)
+project(imu_bno085_i2c_rinku404)

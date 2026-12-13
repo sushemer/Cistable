@@ -37,7 +37,7 @@ to make ESPNOW data more safe and more reliable.
 idf.py menuconfig
 ```
 
-* Set WiFi mode (station or SoftAP) under Example Configuration Options.
+* Selecciona el modo Wi-Fi requerido por el ejemplo en las opciones de configuración.
 * Set ESPNOW primary master key under Example Configuration Options.
   This parameter must be set to the same value for sending and recving devices.
 * Set ESPNOW local master key under Example Configuration Options.

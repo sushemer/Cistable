@@ -26,7 +26,25 @@ typedef struct {
 typedef struct {
     float angle_rad;
     float angular_rate_rad_s;
+    float position_y_m;
+    float position_z_m;
+    float velocity_y_m_s;
+    float velocity_z_m_s;
+    float acceleration_y_bob_m_s2;
+    float acceleration_z_bob_m_s2;
+    float moment_roll_Nm;
+    float moment_pitch_Nm;
 } pendulum_state_t;
+
+typedef struct {
+    float bp_m;
+    float ap_m;
+    float mp_kg;
+    float mf_kg;
+    float bf_m;
+    float omega_n_rad_s;
+    bool is_valid;
+} trammel_params_t;
 
 /* Estimate inertia from a physical-pendulum period measurement.
  * I_pivot = T^2*m*g*d/(4*pi^2), I_cg = I_pivot - m*d^2. */
@@ -58,3 +76,9 @@ bool pendulum_lateral_acceleration(const pendulum_model_t *model,
 /* Small-angle period implied by a model and pivot inertia. */
 float pendulum_period_from_inertia(const pendulum_model_t *model,
                                    float inertia_about_pivot_kg_m2);
+
+bool pendulum_compute_trammel_params(float fill_ratio,
+                                     float semi_axis_a_m,
+                                     float semi_axis_b_m,
+                                     float liquid_mass_kg,
+                                     trammel_params_t *out);

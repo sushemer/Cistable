@@ -16,18 +16,12 @@ typedef struct {
     const char *state;
 } gps_imu_fusion_result_t;
 
-// Reinicia el estado de la fusión. Llamar una vez al iniciar el Master.
 void gps_imu_fusion_reset(void);
 
-// Actualiza la aceleración lineal con una muestra nueva de la BNO085.
 void gps_imu_fusion_update_acceleration(float ax_m_s2, float ay_m_s2,
                                         float az_m_s2, int64_t sample_time_us);
 
-// Combina una medición que ya pasó gps_validation con la última aceleración IMU.
-// gps_sample_time_us identifica la época RMC para no comparar la misma lectura
-// varias veces mientras sensor_task repite el ciclo.
 gps_imu_fusion_result_t gps_imu_fusion_evaluate(float gps_speed_kmh,
                                                 bool gps_measurement_valid,
                                                 int64_t gps_sample_time_us,
                                                 int64_t now_us);
-

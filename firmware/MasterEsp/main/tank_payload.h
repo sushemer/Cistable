@@ -12,3 +12,4 @@ typedef struct __attribute__((packed)) {
 
 #define STATUS_IMU2_OK  (1 << 0) // IMU located on the slave ESP-NOW node.
 #define STATUS_RS485_OK (1 << 1)
+#define STATUS_WATER_SIMULATED (1 << 2)

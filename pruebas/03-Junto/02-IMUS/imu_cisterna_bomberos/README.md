@@ -7,10 +7,10 @@ Guarda cada línea completa y separa los formatos conocidos de IMU y GPS. Si enc
 
 ## Ejecutar el logger
 
-Desde PowerShell, cambie a esta carpeta del repositorio y ejecute:
+Desde PowerShell, situado en la raíz del repositorio, ejecute:
 
 ```powershell
-cd "C:\Users\SUSHEMER\OneDrive\Documentos\GitHub\Bomb\Cistable\pruebas\03-Junto\02-IMUS\imu_cisterna_bomberos"
+Set-Location .\pruebas\03-Junto\02-IMUS\imu_cisterna_bomberos
 py -m pip install -r apoyo\requirements.txt
 py apoyo\imu_cisterna_logger.py COM5 registros\registro_imu.xlsx
 ```

@@ -7,8 +7,14 @@
 typedef struct {
     float roll_deg;
     float pitch_deg;
+    float roll_avg_deg;
+    float pitch_avg_deg;
     float lateral_accel_m_s2;
     float ltr;
+    float ltr_static;
+    float ltr_dynamic;
+    float bank_angle_deg;
+    float suspension_roll_deg;
     float pitch_ltr;
     float predicted_pitch_ltr;
     float water_level_cm;
@@ -22,6 +28,7 @@ typedef struct {
     bool imu_local_ok;
     bool imu_remote_ok;
     bool speed_valid;
+    bool gps_fix_valid;
     bool water_ok;
     bool rear_online;
     bool static_risk;

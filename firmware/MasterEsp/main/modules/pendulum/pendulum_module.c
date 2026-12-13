@@ -108,3 +108,68 @@ float pendulum_period_from_inertia(const pendulum_model_t *model,
                                        (model->mass_kg * model->gravity_m_s2 *
                                         model->pivot_to_cg_m));
 }
+
+bool pendulum_compute_trammel_params(float fill_ratio,
+                                     float semi_axis_a_m,
+                                     float semi_axis_b_m,
+                                     float liquid_mass_kg,
+                                     trammel_params_t *out)
+{
+    if (out == NULL) return false;
+    *out = (trammel_params_t){0};
+    if (!isfinite(fill_ratio) || !isfinite(semi_axis_a_m) ||
+        !isfinite(semi_axis_b_m) || !isfinite(liquid_mass_kg) ||
+        fill_ratio < 0.05f || fill_ratio > 0.95f ||
+        semi_axis_a_m <= 0.0f || semi_axis_b_m <= 0.0f ||
+        liquid_mass_kg <= 0.0f) {
+        return false;
+    }
+
+    const float lambda = semi_axis_a_m / semi_axis_b_m;
+    if (!isfinite(lambda) || lambda < 0.5f || lambda > 2.5f) return false;
+    const float d = fill_ratio;
+    const float d2 = d * d;
+    const float d3 = d2 * d;
+    const float l2 = lambda * lambda;
+    const float bp_ratio = 1.089f + 0.726f*d - 0.1379f*lambda
+                         - 0.953f*d2 - 1.216f*lambda*d
+                         + 0.05141f*l2 - 0.06107f*d3
+                         + 0.5739f*lambda*d2 + 0.1632f*l2*d;
+    const float mp_ratio = 0.7844f - 1.729f*d + 0.3351f*lambda
+                         + 1.156f*d2 + 0.7256f*lambda*d
+                         - 0.1254f*l2 - 0.3219f*d3
+                         - 0.9152f*lambda*d2 + 0.08043f*l2*d;
+
+    float bp = bp_ratio * semi_axis_b_m;
+    const float ap = bp * lambda;
+    const float mp = mp_ratio * liquid_mass_kg;
+    const float mf = liquid_mass_kg - mp;
+    const float bcg_ratio = d;
+    const float bcg = bcg_ratio * semi_axis_b_m;
+    float bf = 0.0f;
+    if (mf > 1e-6f) {
+        const float bf_offset = (liquid_mass_kg * (semi_axis_b_m - bcg)
+                                 - mf * (semi_axis_b_m - bp))
+                              / (mf * semi_axis_b_m);
+        bf = semi_axis_b_m - bf_offset * semi_axis_b_m;
+    }
+    bp = fmaxf(0.0f, bp);
+
+    if (!isfinite(bp) || !isfinite(ap) || !isfinite(mp) ||
+        !isfinite(mf) || !isfinite(bf) ||
+        bp <= 0.0f || ap <= 0.0f || mp < 0.0f ||
+        mp > liquid_mass_kg || mf < 0.0f) {
+        return false;
+    }
+    const float omega_n = sqrtf(fmaxf(9.80665f * bp / (ap * ap), 0.0f));
+    if (!isfinite(omega_n) || omega_n <= 0.0f) return false;
+
+    out->bp_m = bp;
+    out->ap_m = ap;
+    out->mp_kg = mp;
+    out->mf_kg = mf;
+    out->bf_m = bf;
+    out->omega_n_rad_s = omega_n;
+    out->is_valid = true;
+    return true;
+}
