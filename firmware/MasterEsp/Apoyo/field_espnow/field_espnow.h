@@ -11,6 +11,7 @@
 #define FIELD_MAC_LENGTH 6U
 
 typedef struct {
+    int64_t received_us;                 // Tiempo local en el callback; no al vaciar la cola.
     uint8_t source_mac[FIELD_MAC_LENGTH]; // MAC STA del emisor, para diagnóstico.
     int8_t rssi_dbm;                      // Nivel RSSI medido al recibir el paquete.
     bool rssi_valid;                      // Indica si el callback entregó metadatos RSSI.

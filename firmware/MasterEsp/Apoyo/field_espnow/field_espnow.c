@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_now.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
 #include "freertos/queue.h"
@@ -27,6 +28,7 @@ static void receive_callback(const esp_now_recv_info_t *info, const uint8_t *dat
     }
 
     field_espnow_rx_t item = {0};
+    item.received_us = esp_timer_get_time();
     memcpy(item.source_mac, info->src_addr, sizeof(item.source_mac));
     if (info->rx_ctrl != NULL) {
         item.rssi_dbm = (int8_t)info->rx_ctrl->rssi;
@@ -44,7 +46,7 @@ static void receive_callback(const esp_now_recv_info_t *info, const uint8_t *dat
 esp_err_t field_espnow_init(uint8_t channel){
     if (s_rx_queue != NULL) return ESP_ERR_INVALID_STATE;
     if (channel < 1 || channel > 14) return ESP_ERR_INVALID_ARG;
-    
+
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());

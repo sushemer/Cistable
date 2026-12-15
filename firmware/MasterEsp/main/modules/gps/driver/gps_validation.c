@@ -2,6 +2,7 @@
 
 #include <limits.h>
 #include <stddef.h>
+#include <math.h>
 
 // Calcula la antigüedad de una trama; UINT32_MAX indica que no hay marca válida.
 static uint32_t age_ms(int64_t now_us, int64_t received_us){
@@ -61,7 +62,7 @@ gps_validation_result_t gps_validation_evaluate( const gps_sample_t *sample, con
     if (sample->satellites < config->min_satellites) {
         return result(GPS_VALIDATION_DEGRADADO, false, rmc_age, gga_age, skew, "pocos_satellites");
     }
-    if (sample->hdop <= 0.0f || sample->hdop > config->max_hdop) {
+    if (!isfinite(sample->hdop) || sample->hdop <= 0.0f || sample->hdop > config->max_hdop) {
         return result(GPS_VALIDATION_DEGRADADO, false, rmc_age, gga_age, skew, "hdop_fuera_de_criterio");
     }
     return result(GPS_VALIDATION_VALIDO, true, rmc_age, gga_age, skew, "calidad_gps_aceptable");

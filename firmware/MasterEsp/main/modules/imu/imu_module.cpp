@@ -4,24 +4,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-// Pines para ESP32 DevKit V1 :
-/*
+#include "node_board.h"
 #define FRONT_IMU_SPI_HOST SPI3_HOST
-#define FRONT_IMU_MOSI GPIO_NUM_13
-#define FRONT_IMU_MISO GPIO_NUM_34
-#define FRONT_IMU_SCLK GPIO_NUM_14
-#define FRONT_IMU_CS GPIO_NUM_25
-#define FRONT_IMU_INT GPIO_NUM_26
-#define FRONT_IMU_RESET GPIO_NUM_27
- */
-// Pines del cableado actual del proyecto MasterEsp.
-#define FRONT_IMU_SPI_HOST SPI3_HOST
-#define FRONT_IMU_MOSI GPIO_NUM_6
-#define FRONT_IMU_MISO GPIO_NUM_7
-#define FRONT_IMU_SCLK GPIO_NUM_5
-#define FRONT_IMU_CS GPIO_NUM_4
-#define FRONT_IMU_INT GPIO_NUM_15
-#define FRONT_IMU_RESET GPIO_NUM_16
+#define FRONT_IMU_MOSI ((gpio_num_t)NODE_IMU_MOSI)
+#define FRONT_IMU_MISO ((gpio_num_t)NODE_IMU_MISO)
+#define FRONT_IMU_SCLK ((gpio_num_t)NODE_IMU_SCLK)
+#define FRONT_IMU_CS ((gpio_num_t)NODE_IMU_CS)
+#define FRONT_IMU_INT ((gpio_num_t)NODE_IMU_HINT)
+#define FRONT_IMU_RESET ((gpio_num_t)NODE_IMU_RST)
 // BNO085: PS0 = 1 y PS1 = 1, ambos conectados a VCC, para seleccionar SPI.
 
 static const char *TAG = "IMU_FRONT"; // Identifica mensajes de este módulo en UART0.
@@ -41,9 +31,9 @@ extern "C" bool imu_module_start(void){
     config.cs_gpio = FRONT_IMU_CS;
     config.int_gpio = FRONT_IMU_INT;
     config.reset_gpio = FRONT_IMU_RESET;
-    config.spi_clock_hz = 3000000;
-    config.report_period_us = 20000;
-    config.service_period_ms = 2;
+    config.spi_clock_hz = CONFIG_CISTABLE_IMU_SPI_HZ;
+    config.report_period_us = CONFIG_CISTABLE_MASTER_IMU_REPORT_MS * 1000U;
+    config.service_period_ms = CONFIG_CISTABLE_MASTER_IMU_SERVICE_MS;
     config.install_isr_service = true;
     config.name = "imu_front";
     esp_err_t err = imu_bno085_create(&config, &s_front_imu);

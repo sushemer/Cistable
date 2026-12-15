@@ -1,4 +1,5 @@
 #pragma once
+#include "node_runtime_config.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -6,17 +7,17 @@
 #include <string.h>
 
 /* Configuracion central de la red Wi-Fi y del servidor AP. */
-#define AP_WIFI_SSID                "Cisterna_LTR_AP"
-#define AP_WIFI_PASS                "12345678"
-#define AP_WIFI_CHANNEL             1
-#define AP_SERVER_PORT              5000
+#define AP_WIFI_SSID CONFIG_CISTABLE_AUX_SSID
+#define AP_WIFI_PASS CONFIG_CISTABLE_AUX_PASSWORD
+#define AP_WIFI_CHANNEL CONFIG_CISTABLE_RADIO_CHANNEL
+#define AP_SERVER_PORT CONFIG_CISTABLE_AUX_PORT
 #define AP_SEARCH_TIMEOUT_MS        10000
 
 /* Intervalos de reporte y duraciones de ahorro de energia. */
 #define REPORT_INTERVAL_FAST_MS     2000
 #define REPORT_INTERVAL_MED_MS      5000
 #define REPORT_INTERVAL_SLOW_MS     10000
-#define DEFAULT_REPORT_INTERVAL_MS  REPORT_INTERVAL_FAST_MS
+#define DEFAULT_REPORT_INTERVAL_MS CONFIG_CISTABLE_AUX_REPORT_MS
 
 #define SLEEP_DURATION_SHORT_MS     10000
 #define SLEEP_DURATION_MED_MS       15000
@@ -49,6 +50,7 @@
 #define NETWORK_RISK_SAFE           0
 #define NETWORK_RISK_CAUTION        1
 #define NETWORK_RISK_CRITICAL       2
+#define NETWORK_RISK_UNKNOWN        3
 
 /* Banderas individuales de salud y estado de red. */
 #define NETWORK_FLAG_AP_ONLINE       (1U << 0)

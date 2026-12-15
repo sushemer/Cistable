@@ -13,4 +13,5 @@ idf_component_register(
                  "modules/ltr" "modules/pendulum"
     REQUIRES field_espnow imu_bno085 esp_timer esp_wifi esp_event esp_netif lwip
              driver lvgl esp_lcd_st7796 esp_hw_support
+    PRIV_REQUIRES nvs_flash
 )

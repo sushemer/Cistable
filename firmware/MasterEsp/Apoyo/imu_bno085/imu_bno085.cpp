@@ -1,7 +1,9 @@
 #include "imu_bno085.h"
+#include "../../../shared/node_runtime_config.h"
 
 #include <inttypes.h>
 #include <new>
+#include <cmath>
 
 #include "BNO08x.hpp"
 #include "esp_log.h"
@@ -53,6 +55,7 @@ static void imu_service_task(void *argument){
                 sample.pitch_deg = euler.y;
                 sample.yaw_deg = euler.z;
                 sample.has_orientation = true;
+                sample.orientation_time_us = esp_timer_get_time();
                 changed = true;
             }
             if (device->sensor.rpt.linear_accelerometer.has_new_data()) {
@@ -61,6 +64,7 @@ static void imu_service_task(void *argument){
                 sample.linear_accel_m_s2[1] = accel.y;
                 sample.linear_accel_m_s2[2] = accel.z;
                 sample.has_linear_acceleration = true;
+                sample.acceleration_time_us = esp_timer_get_time();
                 changed = true;
             }
             if (device->sensor.rpt.cal_gyro.has_new_data()) {
@@ -69,6 +73,7 @@ static void imu_service_task(void *argument){
                 sample.gyro_rad_s[1] = gyro.y;
                 sample.gyro_rad_s[2] = gyro.z;
                 sample.has_gyro = true;
+                sample.gyro_time_us = esp_timer_get_time();
                 changed = true;
             }
             if (changed) {
@@ -76,7 +81,7 @@ static void imu_service_task(void *argument){
                 publish_sample(device, sample);
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(device->config.service_period_ms));
+        vTaskDelay(NODE_DELAY_TICKS(device->config.service_period_ms));
     }
 }
 
@@ -121,7 +126,16 @@ extern "C" bool imu_bno085_get_sample(imu_bno085_handle_t handle, imu_bno085_sam
     *sample = handle->sample;
     xSemaphoreGive(handle->mutex);
     // Evita que una lectura antigua parezca vigente si el sensor deja de responder.
-    if (sample->sample_time_us > 0 &&
-        esp_timer_get_time() - sample->sample_time_us > 500000) sample->online = false;
+    const int64_t now = esp_timer_get_time();
+    if (sample->sample_time_us <= 0 || now - sample->sample_time_us > NODE_MASTER_IMU_AGE_US) sample->online = false;
+    if (sample->orientation_time_us <= 0 || now - sample->orientation_time_us > NODE_MASTER_IMU_AGE_US ||
+        !std::isfinite(sample->roll_deg) || !std::isfinite(sample->pitch_deg) ||
+        !std::isfinite(sample->yaw_deg)) sample->has_orientation = false;
+    if (sample->acceleration_time_us <= 0 || now - sample->acceleration_time_us > NODE_MASTER_IMU_AGE_US ||
+        !std::isfinite(sample->linear_accel_m_s2[0]) || !std::isfinite(sample->linear_accel_m_s2[1]) ||
+        !std::isfinite(sample->linear_accel_m_s2[2])) sample->has_linear_acceleration = false;
+    if (sample->gyro_time_us <= 0 || now - sample->gyro_time_us > NODE_MASTER_IMU_AGE_US ||
+        !std::isfinite(sample->gyro_rad_s[0]) || !std::isfinite(sample->gyro_rad_s[1]) ||
+        !std::isfinite(sample->gyro_rad_s[2])) sample->has_gyro = false;
     return sample->online && sample->sample_time_us > 0;
 }
