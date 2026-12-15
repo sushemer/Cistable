@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "network_client.c" "main.c" "board_spi_pins.c" "modules/gps/gps_module.c" "modules/ltr/ltr_module.c"
+    SRCS "network_client.c" "main.c" "serial_monitor.c" "board_spi_pins.c" "modules/gps/gps_module.c" "modules/ltr/ltr_module.c"
          "modules/gps/driver/gps_data.c" "modules/gps/driver/gps_device.c"
          "modules/gps/driver/gps_nmea.c" "modules/gps/driver/gps_speed.c"
          "modules/gps/driver/gps_validation.c" "modules/gps/gps_imu_fusion.c"

@@ -3,6 +3,7 @@
 #include "tank_payload.h"
 #include "master_telemetry_payload.h"
 #include "diagnostic_payload.h"
+#include "serial_monitor.h"
 #include "startup_calibration.h"
 #include "calibration_payload.h"
 #include "risk_status.h"
@@ -124,6 +125,7 @@ static uint32_t s_diagnostic_sequence;
 static SemaphoreHandle_t s_data_mutex;
 static int64_t s_last_rx_us;
 static int64_t s_last_imu_sample_us;
+static int64_t s_last_serial_diagnostic_us,s_last_serial_calibration_us;
 static int64_t s_last_telemetry_tx_us;
 static int64_t s_last_calibration_tx_us;
 static int64_t s_master_tx_retry_after_us;
@@ -1180,6 +1182,9 @@ static void sensor_task(void *arg)
                     if (valid_frame && !s_slave_peer_ready) {
                         (void)register_slave_peer(received.source_mac);
                     }
+                    if(valid_frame&&(!s_slave_peer_ready||memcmp(received.source_mac,s_slave_peer_mac,ESP_NOW_ETH_ALEN)==0))
+                        master_serial_submit(received.data_len==sizeof(RearSensorPayload)?MASTER_SERIAL_REAR:MASTER_SERIAL_LEGACY,
+                            received.received_us,received.raw_data,received.data_len);
                     if (valid_frame && xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
                         if (!s_slave_peer_ready || memcmp(received.source_mac,s_slave_peer_mac,ESP_NOW_ETH_ALEN)==0)
                             (void)accept_rear_sample(received.raw_data,received.data_len,received.received_us);
@@ -1209,6 +1214,7 @@ static void sensor_task(void *arg)
         CalibrationPayload calibration = {0};
         bool send_calibration = false;
         bool send_telemetry = false;
+        bool print_diagnostic = false,print_calibration = false;
         if (xSemaphoreTake(s_data_mutex, portMAX_DELAY) == pdTRUE) {
             gps_module_snapshot_t gps = {0};
             const bool have_gps = gps_module_get_snapshot(&gps);
@@ -1248,7 +1254,9 @@ static void sensor_task(void *arg)
                                         gps.validation.usable_for_speed;
             const int64_t now_us = esp_timer_get_time();
             const bool radio_due=s_espnow_ready&&s_slave_peer_ready&&now_us-s_last_telemetry_tx_us>=MASTER_TELEMETRY_INTERVAL_US;
-            if (radio_due) {
+            const bool serial_due=master_serial_ready()&&now_us-s_last_serial_diagnostic_us>=
+                (int64_t)CONFIG_CISTABLE_MASTER_SERIAL_PERIOD_MS*1000LL;
+            if (radio_due || serial_due) {
                 outgoing.magic = MASTER_TELEMETRY_MAGIC;
                 outgoing.gps_time_valid =
                     s_telemetry.gps_fix_valid && gps.sample.rmc_date_valid &&
@@ -1280,15 +1288,18 @@ static void sensor_task(void *arg)
                     (s_telemetry.water_ok ? MASTER_SENSOR_QUALITY_WATER_OK : 0U);
                 populate_diagnostic(&diagnostic, &outgoing, &gps, now_us);
                 if(radio_due){send_telemetry=true;s_last_telemetry_tx_us=now_us;}
+                if(serial_due){print_diagnostic=true;s_last_serial_diagnostic_us=now_us;}
             }
             const bool radio_cal_due=!send_telemetry&&s_espnow_ready&&s_slave_peer_ready&&now_us-s_last_calibration_tx_us>=1000000;
-            if (radio_cal_due) {
+            const bool serial_cal_due=master_serial_ready()&&now_us-s_last_serial_calibration_us>=1000000;
+            if (radio_cal_due || serial_cal_due) {
                 calibration.magic=CALIBRATION_MAGIC;calibration.version=1;calibration.size=sizeof(calibration);
                 calibration.boot_id=s_diagnostic_boot_id;calibration.epoch=s_tare_epoch;calibration.master_us=now_us;
                 calibration.front=calibration_node(&s_front_calibration);calibration.rear=calibration_node(&s_rear_calibration);
                 calibration.gps_state=have_gps?(uint8_t)gps.validation.state:0;
                 calibration.rear_timestamped=s_rear_timestamped;calibration.rear_restart_hold=0;
                 calibration.config_valid=s_config_valid;send_calibration=radio_cal_due;
+                if(serial_cal_due){print_calibration=true;s_last_serial_calibration_us=now_us;}
             }
             xSemaphoreGive(s_data_mutex);
             xSemaphoreGive(s_ap_send_sem);
@@ -1315,6 +1326,9 @@ static void sensor_task(void *arg)
                 }
             }
         }
+        /* La tarea de sensores solo copia a la cola: la escritura queda fuera de sus mutex. */
+        if(print_diagnostic)master_serial_submit(MASTER_SERIAL_DIAGNOSTIC,diagnostic.master_us,&diagnostic,sizeof(diagnostic));
+        if(print_calibration)master_serial_submit(MASTER_SERIAL_CALIBRATION,calibration.master_us,&calibration,sizeof(calibration));
         vTaskDelay(NODE_DELAY_TICKS(SENSOR_TASK_PERIOD_MS));
     }
 }
@@ -1370,6 +1384,8 @@ void app_main(void)
         return;
     }
     xSemaphoreGive(s_master_espnow_tx_ready_sem);
+    const int serial_result=master_serial_start();
+    if(serial_result!=ESP_OK)ESP_LOGE(TAG,"No se pudo iniciar el monitor completo: %s",esp_err_to_name(serial_result));
     ESP_ERROR_CHECK(board_shared_spi_init());
     gps_module_start();
     xTaskCreate(imu_init_task, "imu_init", 4096, NULL, 3, NULL);
