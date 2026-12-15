@@ -1,12 +1,17 @@
 # Documentación del proyecto
 
 Esta carpeta contiene antecedentes, decisiones y descripciones transversales.
+
 Para el comportamiento exacto del firmware prevalece la documentación de
 [`firmware/`](../firmware) y de cada proyecto activo.
 
 - [`GUIA_USO_REPOSITORIO.md`](GUIA_USO_REPOSITORIO.md): ramas, revisión y
   contribuciones.
-- [`modelo-a.md`](modelo-a.md): alcance y estado del modelo provisional.
+- [`modelo-a.md`](modelo-a.md): antecedente de un modelo provisional separado
+  del firmware activo; sus hipótesis no son la configuración de Prueba-Final.
+- [`MasterEsp/README.md`](../firmware/MasterEsp/README.md): configuración del Master.
+- [`SlaveEsp/README.md`](../firmware/SlaveEsp/README.md): configuración del Slave.
+- [`tools/analisis_microsd/README.md`](../tools/analisis_microsd/README.md): uso de los scripts.
 - [`arquitectura/README.md`](arquitectura): arquitectura vigente y
   diagramas conceptuales recuperados de los talleres.
 - [`decisiones/README.md`](decisiones): historial ADR, evidencia,

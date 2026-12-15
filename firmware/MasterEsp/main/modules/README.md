@@ -13,7 +13,10 @@ No existe una salida periódica `MASTERDATA` como contrato del firmware actual.
 | [`ltr/`](ltr/) | Cálculo estático y dinámico de LTR, estimación de peralte y aceleración lateral segura. |
 | [`pendulum/`](pendulum/) | Modelo del movimiento lateral y longitudinal del líquido. |
 
-`main/main.c` recibe `TankPayload` por ESP-NOW, combina las muestras locales
-y remotas, calcula el riesgo y envía `MasterTelemetryPayload` al nodo Slave.
+`main/main.c` recibe `RearSensorPayload` de 65 bytes por ESP-NOW, cuyo cuerpo
+conserva el `TankPayload` de 17 bytes. Combina las muestras locales y remotas,
+calcula el riesgo y devuelve `DiagnosticPayload` de 250 bytes y
+`CalibrationPayload` de 76 bytes al Slave. El diagnóstico contiene el resumen
+`MasterTelemetryPayload` de 46 bytes. Los formatos están en `firmware/shared/`.
 Los módulos mantienen sus interfaces y estado local; el código de cálculo y
 coordinación sigue siendo responsabilidad de la aplicación principal.

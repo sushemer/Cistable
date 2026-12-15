@@ -10,9 +10,12 @@ de [`MasterEsp/`](../). No es un proyecto ESP-IDF independiente.
 | [`components/esp32_BNO08x/`](components/esp32_BNO08x/) | Driver del sensor BNO08x usado por el adaptador. |
 
 El proyecto también usa módulos de GPS, pantalla, LTR y modelo de líquido bajo
-[`../main/modules/`](../main/modules/). Los formatos ESP-NOW se mantienen en
-[`../main/tank_payload.h`](../main/tank_payload.h) y
-[`../../shared/master_telemetry_payload.h`](../../shared/master_telemetry_payload.h).
+[`../main/modules/`](../main/modules/). Los formatos ESP-NOW activos se mantienen en
+[`rear_sensor_payload.h`](../../shared/rear_sensor_payload.h),
+[`diagnostic_payload.h`](../../shared/diagnostic_payload.h) y
+[`calibration_payload.h`](../../shared/calibration_payload.h), bajo `firmware/shared/`.
+`main/tank_payload.h` conserva el acceso al cuerpo de la muestra trasera;
+`master_telemetry_payload.h` define el resumen incluido en el diagnóstico.
 El cliente Wi-Fi/UDP auxiliar reside en
 [`../main/network_client.c`](../main/network_client.c); no sustituye el enlace
 principal ESP-NOW.
