@@ -1,6 +1,7 @@
 menu "esp32_BNO08x"
 
     menu "GPIO Configuration"
+        visible if !(CISTABLE_NODE_MASTER || CISTABLE_NODE_SLAVE)
         
         config ESP32_BNO08X_GPIO_HINT
             int "INT GPIO NUM" 
@@ -50,14 +51,14 @@ menu "esp32_BNO08x"
     menu "SPI Configuration"
 
         config ESP32_BNO08x_SPI_HOST
-            int "SPI Host Peripheral" 
+            int "SPI Host Peripheral" if !(CISTABLE_NODE_MASTER || CISTABLE_NODE_SLAVE)
             range 0 2
             default 2
             help
                 SPI controller peripheral inside ESP32. 
 
         config ESP32_BNO08X_SCL_SPEED_HZ
-            int "SCL SPEED (HZ)" 
+            int "SCL SPEED (HZ)" if !(CISTABLE_NODE_MASTER || CISTABLE_NODE_SLAVE)
             range 10000 3000000
             default 2000000
             help

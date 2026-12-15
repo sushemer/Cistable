@@ -1,0 +1,521 @@
+# Configuración de aplicación compartida por MasterEsp y SlaveEsp.
+menu "Cistable: hardware y comunicación"
+    help
+        Fuente de configuración de pines, sensores y comunicaciones de este nodo.
+        Los valores se aplican al compilar y cargar. Los antiguos *_pins.h ya no se usan.
+
+    menu "1. Pines y cableado"
+        config CISTABLE_PINOUT_CONFIRMED
+            bool "Cableado y GPIO confirmados para este módulo S3"
+            default n
+            help
+                Desactivado: no se activan periféricos. Los GPIO traen el cableado publicado
+                de cada nodo; deben revisarse para el módulo S3 utilizado.
+                -1 solo corresponde a una señal opcional sin conexión, como TX del GPS.
+                Se comprueban duplicados, GPIO reservados y capacidad de entrada/salida al iniciar.
+    # Cableados activos de MasterEsp y SlaveEsp en la versión publicada.
+    menu "IMU: pines SPI"
+        config CISTABLE_GPIO_IMU_MOSI
+            int "IMU: MOSI"
+            range -1 48
+            default 33 if CISTABLE_NODE_SLAVE
+            default 6
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_IMU_MISO
+            int "IMU: MISO"
+            range -1 48
+            default 25 if CISTABLE_NODE_SLAVE
+            default 7
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_IMU_SCLK
+            int "IMU: reloj SCLK"
+            range -1 48
+            default 26 if CISTABLE_NODE_SLAVE
+            default 5
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_IMU_CS
+            int "IMU: selección CS"
+            range -1 48
+            default 32 if CISTABLE_NODE_SLAVE
+            default 4
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_IMU_HINT
+            int "IMU: interrupción HINT"
+            range -1 48
+            default 22 if CISTABLE_NODE_SLAVE
+            default 15
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_IMU_RST
+            int "IMU: RESET"
+            range -1 48
+            default 23 if CISTABLE_NODE_SLAVE
+            default 16
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+    endmenu
+    menu "Pantalla, GPS y botón"
+        depends on CISTABLE_NODE_MASTER
+        config CISTABLE_GPIO_LCD_SCLK
+            int "LCD: reloj SCLK" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 12
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_LCD_MOSI
+            int "LCD: MOSI" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 11
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_LCD_MISO
+            int "LCD: MISO opcional (-1 si no se usa)" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 13
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_LCD_CS
+            int "LCD: selección CS" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 10
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_LCD_DC
+            int "LCD: datos/comando DC" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 9
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_LCD_RST
+            int "LCD: RESET opcional (-1 si no se usa)" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 8
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_GPS_RX
+            int "GPS: RX del ESP32 (conectado al TX del GPS)" if CISTABLE_NODE_MASTER
+            range -1 48
+            default 18
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_GPS_TX
+            int "GPS: TX opcional (-1 = UART_PIN_NO_CHANGE, como en el repo)" if CISTABLE_NODE_MASTER
+            range -1 48
+            default -1
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_BUTTON_ENABLED
+            bool "Usar BOOT para seleccionar el vehículo" if CISTABLE_NODE_MASTER
+            default y if CISTABLE_NODE_MASTER
+            default n
+            help
+                BOOT del ESP32-S3 usa GPIO 0, activo bajo. Mantener pulsado durante
+                el tiempo configurado cambia las medidas del cálculo y la silueta.
+                Usar con el vehículo detenido. No reinicia la calibración de las IMU.
+                BOOT pulsado durante un reinicio conserva su función de descarga.
+        config CISTABLE_GPIO_BUTTON
+            int "Botón de selección: GPIO (BOOT del S3 = 0)" if CISTABLE_NODE_MASTER
+            range 0 48
+            default 0
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_BUTTON_HOLD_MS
+            int "BOOT: duración de pulsación para cambiar modelo (ms)" if CISTABLE_NODE_MASTER
+            range 300 5000
+            default 1200
+            help
+                Una selección por pulsación sostenida. Soltar antes de volver a cambiar.
+                Las pulsaciones más cortas no cambian el perfil.
+    endmenu
+    menu "MicroSD: pines (al habilitar registro)"
+        depends on CISTABLE_NODE_SLAVE
+        visible if CISTABLE_SD_ENABLED
+        config CISTABLE_GPIO_SD_MOSI
+            int "microSD: MOSI" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 12
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_SD_MISO
+            int "microSD: MISO" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 13
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_SD_SCLK
+            int "microSD: reloj SCLK" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 14
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_SD_CS
+            int "microSD: selección CS" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 19
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+    endmenu
+    menu "Agua: pines RS485 y relé (solo modo real)"
+        depends on CISTABLE_NODE_SLAVE
+        config CISTABLE_GPIO_RS485_TX
+            int "Agua RS485: TX del ESP32" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 17
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_RS485_RX
+            int "Agua RS485: RX del ESP32" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 18
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+        config CISTABLE_GPIO_WATER_RELAY
+            int "Relé de agua: GPIO de mando" if CISTABLE_NODE_SLAVE
+            range -1 48
+            default 4
+            help
+                Introducir el GPIO del cableado real. No asignar pines de flash/PSRAM ni de la consola en uso.
+    endmenu
+    endmenu
+
+    menu "2. IMU, periodos y pantalla"
+    config CISTABLE_IMU_SPI_HZ
+        int "Reloj SPI de la IMU (Hz)"
+        range 100000 3000000
+        default 3000000
+        help
+            Predeterminado 3000000 Hz. Es el reloj del bus, no la frecuencia de las muestras.
+    config CISTABLE_MASTER_IMU_REPORT_MS
+        int "IMU frontal: periodo de reportes (ms)" if CISTABLE_NODE_MASTER
+        range 5 100
+        default 20
+        help
+            20 ms = 50 Hz. Debe ser menor que la brecha máxima de calibración y la vigencia de lecturas.
+    config CISTABLE_MASTER_IMU_SERVICE_MS
+        int "IMU frontal: pausa de servicio (ms)" if CISTABLE_NODE_MASTER
+        range 1 20
+        default 2
+        help
+            No debe superar el periodo de reportes; las pausas tienen al menos un tick de FreeRTOS.
+    config CISTABLE_MASTER_SENSOR_MS
+        int "Master: periodo del cálculo y recepción (ms)" if CISTABLE_NODE_MASTER
+        range 5 100
+        default 10
+        help
+            Predeterminado 10 ms. No cambia las fórmulas LTR.
+    config CISTABLE_MASTER_GUI_MS
+        int "LCD: periodo de actualización (ms)" if CISTABLE_NODE_MASTER
+        range 50 500
+        default 100
+        help
+            100 ms = 10 actualizaciones por segundo. Aumentarlo añade demora a la presentación.
+    config CISTABLE_MASTER_IMU_MAX_AGE_MS
+        int "Master: máxima edad de lectura IMU (ms)" if CISTABLE_NODE_MASTER
+        range 100 5000
+        default 500
+        help
+            Vigencia individual de las lecturas frontales y traseras; se conserva el valor anterior de 500 ms.
+    config CISTABLE_MASTER_LCD_SPI_HZ
+        int "LCD: reloj SPI (Hz)" if CISTABLE_NODE_MASTER
+        range 1000000 20000000
+        default 20000000
+        help
+            Reducir si el cableado no tolera el reloj actual. Mantiene 20 MHz por defecto.
+    config CISTABLE_MASTER_LCD_STARTUP_MS
+        int "LCD: espera de arranque (ms)" if CISTABLE_NODE_MASTER
+        range 0 10000
+        default 2000
+        help
+            Predeterminado 2000 ms. La orientación está en Cisterna LTR > 5. Pantalla.
+    config CISTABLE_GPS_UART_PORT
+        int "GPS: UART del ESP32 (1 o 2)" if CISTABLE_NODE_MASTER
+        range 1 2
+        default 2
+        help
+            Baudios y validación GPS siguen en Cisterna LTR > Ajustes avanzados > GPS y vigencia de lecturas. No reprograma la emisión del módulo GPS.
+    config CISTABLE_SLAVE_IMU_REPORT_MS
+        int "IMU trasera: periodo de reportes (ms)" if CISTABLE_NODE_SLAVE
+        range 5 100
+        default 10
+        help
+            10 ms = 100 Hz. Si se aumenta, revisar la brecha de calibración y vigencia configuradas en Master.
+    config CISTABLE_SLAVE_IMU_POLL_MS
+        int "IMU trasera: pausa de lectura (ms)" if CISTABLE_NODE_SLAVE
+        range 1 20
+        default 5
+        help
+            No debe superar el periodo de reportes. Una pausa inferior a un tick se eleva a un tick.
+    config CISTABLE_SLAVE_IMU_MAX_AGE_MS
+        int "Slave: máxima edad de lectura IMU (ms)" if CISTABLE_NODE_SLAVE
+        range 100 5000
+        default 500
+        help
+            Vigencia individual de orientación y aceleración traseras. Coordinarla con la vigencia del Master.
+    endmenu
+
+    menu "3. Radio y red auxiliar"
+    config CISTABLE_PEER_MAC
+        string "MAC STA del nodo remoto (AA:BB:CC:DD:EE:FF)"
+        default "" if CISTABLE_NODE_MASTER
+        default "00:00:00:00:00:00"
+        help
+            Slave: introducir la MAC STA real del Master. Ceros significa pendiente.
+            Master: vacío conserva descubrimiento del Slave; una MAC fija limita la recepción a ese nodo.
+            Solo se admiten direcciones unicast válidas, con seis pares hexadecimales.
+    config CISTABLE_RADIO_CHANNEL
+        int "Canal ESP-NOW y Wi-Fi (igual en ambos nodos)"
+        range 1 11
+        default 1
+        help
+            Ambos nodos y el AP auxiliar deben usar el mismo canal.
+    config CISTABLE_MASTER_TELEMETRY_MS
+        int "Master a Slave: periodo de diagnóstico (ms)" if CISTABLE_NODE_MASTER
+        range 20 1000
+        default 100
+        help
+            Predeterminado 100 ms. Debe dejar al menos un ciclo libre del Master para enviar calibración.
+    config CISTABLE_SLAVE_ESPNOW_MS
+        int "Slave a Master: periodo de envío (ms)" if CISTABLE_NODE_SLAVE
+        range 10 100
+        default 20
+        help
+            Predeterminado 20 ms. Debe ser menor que la brecha máxima de calibración del Master, con margen para retrasos.
+    config CISTABLE_AUX_WIFI_ENABLED
+        bool "Conectar a la red auxiliar del AP"
+        default y
+        help
+            Desactivado: continúa ESP-NOW, sensores y registro; no se inicia el cliente auxiliar.
+    config CISTABLE_AUX_ACTIVE
+        int
+        default 1 if CISTABLE_AUX_WIFI_ENABLED
+        default 0
+    menu "Parámetros del AP auxiliar (al activar conexión)"
+        config CISTABLE_AUX_SSID
+            string "SSID del AP auxiliar"
+            default "Cisterna_LTR_AP"
+        config CISTABLE_AUX_PASSWORD
+            string "Contraseña del AP auxiliar"
+            default "12345678"
+            help
+                Vacía para red abierta; si se usa contraseña, debe tener entre 8 y 63 caracteres.
+        config CISTABLE_AUX_PORT
+            int "Puerto UDP del AP auxiliar"
+            range 1024 65535
+            default 5000
+            help
+                El AP debe usar el mismo puerto.
+        config CISTABLE_AUX_REPORT_MS
+            int "Periodo inicial de reporte al AP (ms)"
+            range 100 60000
+            default 2000
+            help
+                La orden remota de frecuencia puede reemplazar este valor durante la sesión.
+    endmenu
+    endmenu
+
+    menu "4. Agua y relé"
+    choice CISTABLE_MASTER_WATER_SOURCE
+        prompt "Agua utilizada por el Master"
+        depends on CISTABLE_NODE_MASTER
+        default CISTABLE_MASTER_WATER_FULL
+        config CISTABLE_MASTER_WATER_FULL
+            bool "100% fijo supuesto (actual)"
+        config CISTABLE_MASTER_WATER_SLAVE
+            bool "Usar nivel recibido del Slave"
+    endchoice
+    config CISTABLE_MASTER_ASSUME_FULL
+        int
+        default 1 if CISTABLE_MASTER_WATER_FULL
+        default 0
+    choice CISTABLE_WATER_SOURCE
+        prompt "Fuente de agua en el Slave"
+        depends on CISTABLE_NODE_SLAVE
+        default CISTABLE_WATER_FULL
+        config CISTABLE_WATER_FULL
+            bool "100% fijo, sin sensor ni relé (actual)"
+        config CISTABLE_WATER_FIXED
+            bool "Lectura fija ajustable de banco (simulada)"
+        config CISTABLE_WATER_REAL
+            bool "Sensor real RS485 / Modbus"
+        config CISTABLE_WATER_DISABLED
+            bool "Sin nivel de agua"
+    endchoice
+    config CISTABLE_WATER_MODE
+        int
+        default 3 if CISTABLE_WATER_FULL
+        default 1 if CISTABLE_WATER_FIXED
+        default 2 if CISTABLE_WATER_REAL
+        default 0
+    config CISTABLE_WATER_FULL_CENTI
+        int "Lectura del sensor para tanque lleno (valor x100)"
+        range 1 1000000
+        default 12000
+        help
+            12000 equivale a 120.00. Para sensor real usar la misma escala en Master y Slave; no es porcentaje de volumen.
+    menu "Lectura fija de banco (solo modo fijo)"
+        depends on CISTABLE_NODE_SLAVE
+        config CISTABLE_WATER_FIXED_CENTI
+            int "Lectura fija de banco (valor x100)" if CISTABLE_NODE_SLAVE
+            range 0 1000000
+            default 12000
+            help
+                Solo modo de banco: no representa una medición real y no equivale directamente al porcentaje de volumen.
+    endmenu
+    config CISTABLE_WATER_POLL_MS
+        int "Agua: periodo entre lecturas / registros (ms)" if CISTABLE_NODE_SLAVE
+        range 20 60000
+        default 1000
+        help
+            Predeterminado 1000 ms. En modo fijo no activa UART ni relé.
+    menu "Alimentación del sensor y relé (solo modo real)"
+        depends on CISTABLE_NODE_SLAVE
+        config CISTABLE_RELAY_ENABLED
+            bool "Alimentar el sensor real mediante relé"
+            default y
+            depends on CISTABLE_NODE_SLAVE
+            help
+                Desactivado: sensor alimentado externamente; no se configura ni conmuta el GPIO de relé.
+        config CISTABLE_RELAY_ACTIVE
+            int
+            default 1 if CISTABLE_RELAY_ENABLED
+            default 0
+        config CISTABLE_RELAY_ACTIVE_LEVEL
+            int "Nivel GPIO que enciende el relé (0=bajo, 1=alto)" if CISTABLE_NODE_SLAVE
+            range 0 1
+            default 1
+            help
+                Confirmar la polaridad del módulo. Se conserva activo en alto por defecto.
+        config CISTABLE_WATER_ON_MS
+            int "Relé: duración de encendido (ms)" if CISTABLE_NODE_SLAVE
+            range 100 600000
+            default 5000
+            help
+                Predeterminado 5000 ms. Debe permitir estabilización y al menos una respuesta Modbus.
+        config CISTABLE_WATER_OFF_MS
+            int "Relé: duración de apagado (ms; 0=continuo)" if CISTABLE_NODE_SLAVE
+            range 0 3600000
+            default 60000
+            help
+                Predeterminado 60000 ms. Cero mantiene encendido; los intervalos apagados pueden dejar lecturas vencidas.
+        config CISTABLE_WATER_WARMUP_MS
+            int "Sensor real: estabilización inicial (ms)" if CISTABLE_NODE_SLAVE
+            range 0 60000
+            default 0
+            help
+                Predeterminado 0, como antes. Ajustar según el sensor; con relé debe ser menor que el tiempo encendido.
+    endmenu
+    menu "UART y Modbus (solo modo real)"
+        depends on CISTABLE_NODE_SLAVE
+        config CISTABLE_WATER_UART_PORT
+            int "RS485: UART del ESP32 (1 o 2)" if CISTABLE_NODE_SLAVE
+            range 1 2
+            default 2
+            help
+                Puerto UART para el sensor; los GPIO se definen en Pines y cableado.
+        config CISTABLE_WATER_BAUD
+            int "RS485: baudios del sensor" if CISTABLE_NODE_SLAVE
+            range 1200 115200
+            default 9600
+            help
+                Debe coincidir con el sensor. Formato actual: 8N1.
+        config CISTABLE_WATER_PARITY
+            int "RS485: paridad (0=ninguna, 1=par, 2=impar)" if CISTABLE_NODE_SLAVE
+            range 0 2
+            default 0
+            help
+                Ocho bits de datos; elegir la paridad que requiere el sensor.
+        config CISTABLE_WATER_STOP_BITS
+            int "RS485: bits de parada (1 o 2)" if CISTABLE_NODE_SLAVE
+            range 1 2
+            default 1
+            help
+                Predeterminado un bit de parada, como antes.
+        config CISTABLE_MODBUS_ADDRESS
+            int "Modbus: dirección del sensor" if CISTABLE_NODE_SLAVE
+            range 1 247
+            default 1
+            help
+                Dirección del sensor que responde a la lectura.
+        config CISTABLE_MODBUS_REGISTER
+            hex "Modbus: registro de nivel" if CISTABLE_NODE_SLAVE
+            range 0x0 0xffff
+            default 0x4
+            help
+                Registro de 16 bits que contiene el nivel.
+        config CISTABLE_MODBUS_FUNCTION
+            int "Modbus: función de lectura (3 o 4)" if CISTABLE_NODE_SLAVE
+            range 3 4
+            default 3
+            help
+                3: holding register; 4: input register. El sensor debe soportar la función elegida.
+        config CISTABLE_MODBUS_TIMEOUT_MS
+            int "Modbus: espera máxima de respuesta (ms)" if CISTABLE_NODE_SLAVE
+            range 20 2000
+            default 120
+            help
+                Predeterminado 120 ms. Una respuesta ausente o con CRC incorrecto queda inválida.
+    endmenu
+    endmenu
+
+    menu "5. Registro microSD"
+        depends on CISTABLE_NODE_SLAVE
+    config CISTABLE_SD_ENABLED
+        bool "Registrar en microSD"
+        default y
+        help
+            Desactivado: no se inicia el registrador ni se requieren sus pines.
+            Una tarjeta ausente o con errores sigue sin bloquear sensores ni radio.
+            Al habilitar aparecen sus GPIO en Pines y cableado. Revisarlos al
+            reactivar: los GPIO omitidos usan los valores predeterminados publicados.
+    config CISTABLE_SD_ACTIVE
+        int
+        default 1 if CISTABLE_SD_ENABLED
+        default 0
+    config CISTABLE_SD_SPI_KHZ
+        int "microSD: reloj SPI (kHz)"
+        range 400 20000
+        default 4000
+        help
+            Predeterminado 4000 kHz. No es la frecuencia de muestreo.
+    config CISTABLE_SD_QUEUE_LENGTH
+        int "microSD: capacidad de cola (registros)"
+        range 16 256
+        default 128
+        help
+            Una cola mayor consume RAM; si se llena se cuentan descartes, sin esperar al escritor.
+    config CISTABLE_SD_FLUSH_MS
+        int "microSD: intervalo de sincronización (ms)"
+        range 100 10000
+        default 1000
+        help
+            Un corte puede perder lo pendiente de sincronizar.
+    config CISTABLE_SD_RETRY_MS
+        int "microSD: espera entre reintentos (ms)"
+        range 500 60000
+        default 5000
+        help
+            Se reintenta montar sin formatear automáticamente la tarjeta.
+    endmenu
+    menu "6. Monitor serial del Master"
+        depends on CISTABLE_NODE_MASTER
+        config CISTABLE_MASTER_SERIAL_ENABLED
+            bool "Imprimir datos completos del Master"
+            default y
+            help
+                Sí: imprime IMU frontal, tramas traseras recibidas, GPS, LTR,
+                agua, validez y calibración. No: conserva solo mensajes de servicio/error.
+                Usa la consola configurada en ESP-IDF; no cambia la UART del GPS.
+        config CISTABLE_MASTER_SERIAL_PERIOD_MS
+            int "Periodo de impresión de diagnóstico y LTR (ms)"
+            range 100 5000
+            default 100
+            help
+                No cambia el cálculo. La recepción trasera se imprime por paquete
+                y la calibración una vez por segundo. Para salida completa preferir
+                USB nativo S3; 115200 baudios puede resultar insuficiente.
+    endmenu
+endmenu
