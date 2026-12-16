@@ -4,14 +4,13 @@ Esta carpeta agrupa las aplicaciones activas del sistema, desarrolladas con
 **ESP-IDF 5.5.2**:
 
 - [`MasterEsp/`](MasterEsp): nodo de cabina ESP32-S3.
-- [`SlaveEsp/`](SlaveEsp): nodo de cisterna; el `sdkconfig` vigente selecciona
-  ESP32 clásico.
+- [`SlaveEsp/`](SlaveEsp): nodo trasero ESP32-S3 con microSD y agua configurable.
 - [`shared/`](shared/): estructuras ESP-NOW y protocolo del servicio auxiliar
   de telemetría local por UDP.
 
-Master y Slave intercambian por ESP-NOW, en el canal 1, un `TankPayload`
-empaquetado de 17 bytes y telemetría de respuesta de 46 bytes. Slave lee el
-nivel del tanque por RS-485/Modbus RTU. Ambos proyectos también inician un
+Master y Slave intercambian por ESP-NOW, canal 1, sensores de 65 bytes,
+diagnóstico de 250 bytes y calibración de 76 bytes. El perfil actual asume
+agua al 100% sin sensor/relé. Ambos proyectos también inician un
 cliente Wi-Fi/UDP auxiliar hacia un servicio local configurado; si ese servicio
 no está disponible, el firmware registra el timeout y conserva el enlace
 ESP-NOW. El repositorio no incluye ese servicio receptor. Consulta
@@ -19,5 +18,13 @@ ESP-NOW. El repositorio no incluye ese servicio receptor. Consulta
 [`../hardware/`](../hardware) antes de cambiar el protocolo o
 el cableado.
 
+El pinout de ambos equipos sigue pendiente. Consultar los README de cada nodo.
+
 Cada proyecto se compila por separado desde su propia carpeta. No compartas
 archivos generados de `build/` ni mezcles configuraciones de distintas placas.
+
+En cada proyecto, `idf.py menuconfig` → **Cistable: hardware y comunicación**
+configura GPIO, MAC, SPI, periodos, agua y relé; Slave también ofrece microSD.
+Master conserva **Cisterna LTR** para el modelo, sensibilidad, GPS y pantalla.
+Los antiguos `.h` locales de pines ya no se cargan. Cada proyecto conserva su
+propio `sdkconfig`.

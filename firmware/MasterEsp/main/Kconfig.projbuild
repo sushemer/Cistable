@@ -1,14 +1,580 @@
 menu "Cisterna LTR"
-    config CISTERNA_TEST_MODE
-        bool "Activar simulacion del nivel de agua"
-        default n
-        help
-            Desactiva el sensor RS485 en el Slave y fuerza CISTERNA_TEST_VALUE.
-            No debe activarse en perfil operativo.
+    help
+        Perfil aplicado al encender. Cambiar requiere compilar y cargar de nuevo.
+        Los valores actuales se conservan; las medidas físicas son provisionales.
 
+    config CISTERNA_SPANISH_FONTS
+        bool
+        default y
+        select LV_FONT_MONTSERRAT_20
+        select LV_FONT_MONTSERRAT_36
+
+    comment "Agua actual: 100% fijo; no requiere sensor ni relé"
+
+    menu "1. Datos del vehículo y tanque"
+        choice CISTERNA_VEHICLE_MODEL
+            prompt "Modelo inicial si no hay selección guardada"
+            default CISTERNA_VEHICLE_SMALL
+            help
+                El último modelo seleccionado con BOOT se recupera desde NVS.
+                Esta opción se usa si no hay selección guardada válida/utilizable.
+                BOOT permite alternar después si se habilita su opción
+                en Cistable: hardware y comunicación > Pines y cableado.
+                Los parámetros de cada modelo se guardan por separado.
+
+            config CISTERNA_VEHICLE_SMALL
+                bool "Modelo A: pequeño (valores actuales)"
+
+            config CISTERNA_VEHICLE_LARGE
+                bool "Modelo B: grande (aproximado para pruebas)"
+                depends on CISTERNA_LARGE_PROFILE_READY
+        endchoice
+
+        comment "Grande pendiente: complete sus ocho medidas para poder seleccionarlo"
+            depends on !CISTERNA_LARGE_PROFILE_READY
+
+        menu "Modelo A: pequeño — valores actuales ajustables"
+        config CISTERNA_TRACK_MM
+            int "Vía entre ruedas (mm)"
+            range 500 6000
+            default 1600
+            help
+                Distancia centro a centro de las ruedas del mismo eje, no ancho de carrocería.
+                Más vía reduce el LTR calculado. Introducir la medida real; no usarla para bajar alertas.
+
+        config CISTERNA_WHEELBASE_MM
+            int "Distancia entre ejes (mm)"
+            range 1000 20000
+            default 3800
+            help
+                Distancia centro a centro entre ejes. Se usa en la evaluación longitudinal.
+
+        config CISTERNA_VEHICLE_MASS_KG
+            int "Masa de referencia del vehículo (kg)"
+            range 100 100000
+            default 5443
+            help
+                Masa de referencia usada por el modelo dinámico/oleaje.
+                Con agua fija al 100%, no cambia por sí sola la fórmula lateral estática.
+
+        config CISTERNA_CG_EMPTY_MM
+            int "Altura del centro de gravedad vacío (mm)"
+            range 100 10000
+            default 1200
+            help
+                Altura del centro de gravedad del conjunto vacío sobre el suelo.
+                No es la altura del tanque. Interpola el CG cuando se usa llenado parcial.
+
+        config CISTERNA_CG_FULL_MM
+            int "Altura del centro de gravedad lleno (mm)"
+            range 100 10000
+            default 1500
+            help
+                Altura del centro de gravedad del conjunto cargado sobre el suelo.
+                Es el CG usado ahora con agua al 100%. Más altura aumenta el LTR calculado.
+                Debe ser mayor o igual al CG vacío; requiere un dato físico confirmado.
+
+        config CISTERNA_TANK_WIDTH_MM
+            int "Ancho del tanque elíptico (mm)"
+            range 100 20000
+            default 2200
+            help
+                Ancho completo del tanque de sección elíptica. Se convierte a semieje internamente.
+                Ancho, alto y largo calculan capacidad; los valores actuales son provisionales.
+
+        config CISTERNA_TANK_HEIGHT_MM
+            int "Altura del tanque elíptico (mm)"
+            range 100 20000
+            default 1240
+            help
+                Alto completo de la sección elíptica, no altura desde el suelo.
+
+        config CISTERNA_TANK_LENGTH_MM
+            int "Largo del tanque (mm)"
+            range 100 30000
+            default 3040
+            help
+                Largo interior usado en el volumen del tanque elíptico.
+
+        endmenu
+
+        menu "Modelo B: grande — valores aproximados ajustables"
+            help
+                Perfil genérico provisional: no corresponde a un modelo medido.
+                Masa, centros de gravedad y dimensiones son supuestos para pruebas;
+                sustituirlos por las medidas reales del grande antes de validarlo.
+                Cero permite dejar una medida pendiente y bloquea su selección.
+                Ambos menús conservan sus ajustes al cambiar de modelo.
+
+            config CISTERNA_LARGE_TRACK_MM
+                int "Vía entre ruedas (mm; 0 = pendiente)"
+                range 0 6000
+                default 2000
+                help
+                    Distancia centro a centro de ruedas del mismo eje. Rango utilizable: 500 a 6000 mm.
+
+            config CISTERNA_LARGE_WHEELBASE_MM
+                int "Distancia entre ejes (mm; 0 = pendiente)"
+                range 0 20000
+                default 4200
+                help
+                    Distancia centro a centro entre ejes. Rango utilizable: 1000 a 20000 mm.
+
+            config CISTERNA_LARGE_VEHICLE_MASS_KG
+                int "Masa de referencia del vehículo (kg; 0 = pendiente)"
+                range 0 100000
+                default 8000
+                help
+                    Misma definición de masa que el perfil pequeño. Rango utilizable: 100 a 100000 kg.
+
+            config CISTERNA_LARGE_CG_EMPTY_MM
+                int "Altura del centro de gravedad vacío (mm; 0 = pendiente)"
+                range 0 10000
+                default 1400
+                help
+                    Altura del conjunto vacío sobre el suelo. Rango utilizable: 100 a 10000 mm.
+
+            config CISTERNA_LARGE_CG_FULL_MM
+                int "Altura del centro de gravedad lleno (mm; 0 = pendiente)"
+                range 0 10000
+                default 1800
+                help
+                    Rango utilizable: 100 a 10000 mm; no menor que el centro de gravedad vacío.
+
+            config CISTERNA_LARGE_TANK_WIDTH_MM
+                int "Ancho del tanque elíptico (mm; 0 = pendiente)"
+                range 0 20000
+                default 2300
+                help
+                    Ancho completo de la sección elíptica. Rango utilizable: 100 a 20000 mm.
+
+            config CISTERNA_LARGE_TANK_HEIGHT_MM
+                int "Altura del tanque elíptico (mm; 0 = pendiente)"
+                range 0 20000
+                default 1500
+                help
+                    Alto completo de la sección elíptica. Rango utilizable: 100 a 20000 mm.
+
+            config CISTERNA_LARGE_TANK_LENGTH_MM
+                int "Largo del tanque (mm; 0 = pendiente)"
+                range 0 30000
+                default 4000
+                help
+                    Largo interior usado en el volumen. Rango utilizable: 100 a 30000 mm.
+        endmenu
+
+        config CISTERNA_LARGE_PROFILE_READY
+            bool
+            default y if CISTERNA_LARGE_TRACK_MM >= 500 && CISTERNA_LARGE_WHEELBASE_MM >= 1000 && CISTERNA_LARGE_VEHICLE_MASS_KG >= 100 && CISTERNA_LARGE_CG_EMPTY_MM >= 100 && CISTERNA_LARGE_CG_FULL_MM >= CISTERNA_LARGE_CG_EMPTY_MM && CISTERNA_LARGE_TANK_WIDTH_MM >= 100 && CISTERNA_LARGE_TANK_HEIGHT_MM >= 100 && CISTERNA_LARGE_TANK_LENGTH_MM >= 100
+
+        config CISTERNA_LIQUID_DENSITY_KG_M3
+            int "Densidad del líquido (kg/m³)"
+            range 1 3000
+            default 1000
+            help
+                Predeterminado 1000 para agua. Se usa en la masa de líquido y el modelo dinámico.
+
+    endmenu
+
+    menu "2. Sensibilidad de las alertas"
+        config CISTERNA_CUSTOM_ALERTS
+            bool "Personalizar sensibilidad en porcentaje"
+            default n
+            help
+                Desactivado: conserva los umbrales guardados en ajuste fino (35%/80%
+                en un perfil nuevo). Activado: usa los dos porcentajes siguientes.
+                Un umbral menor avisa antes. No es probabilidad de vuelco.
+                Las advertencias por inclinación y predicción siguen activas.
+
+        config CISTERNA_LTR_WARNING_PERCENT
+            int "Precaución a partir de LTR (%) (solo con personalización activada)"
+            range 1 99
+            default 35
+            help
+                35% significa |LTR| = 0,35, no una probabilidad de accidente.
+                Precaución debe ser menor que peligro. Bajar el umbral avisa antes.
+                Peligro debe superar también el umbral longitudinal avanzado.
+
+        config CISTERNA_LTR_CRITICAL_PERCENT
+            int "Peligro a partir de LTR (%) (solo con personalización activada)"
+            range 2 100
+            default 80
+            help
+                35% significa |LTR| = 0,35, no una probabilidad de accidente.
+                Precaución debe ser menor que peligro. Bajar el umbral avisa antes.
+                Peligro debe superar también el umbral longitudinal avanzado.
+
+    endmenu
+
+    menu "3. Calibración al encender"
+        config CISTERNA_CAL_WINDOW_MS
+            int "Ventana continua de estabilidad (ms)"
+            range 1000 30000
+            default 3000
+            help
+                3000 equivale a 3 segundos continuos de estabilidad, no desde pulsar encendido.
+                Movimiento, muestras inválidas o interrupciones reinician la ventana.
+                No espera al GPS ni a la microSD. Mantener el vehículo realmente detenido y nivelado.
+                Una IMU estable no distingue reposo de avance recto a velocidad constante.
+
+        config CISTERNA_CAL_CONSOLE_ENABLED
+            bool "Habilitar recalibración por consola (t + Enter)"
+            default n
+            help
+                Permite repetir la referencia desde el monitor serial del Master.
+                Usar con el vehículo detenido y nivelado. Un GPS válido que indique
+                movimiento rechaza el comando; sin GPS, el operador debe comprobar el reposo.
+                Desactivado: no se crea la tarea ni se leen comandos de recalibración.
+
+    endmenu
+
+    menu "4. Ajustes avanzados (normalmente no cambiar)"
+    menu "Avanzado: umbrales con precisión de 0,1%"
+        config CISTERNA_LTR_WARNING_PERMILLE
+            int "LTR de precaución (valor x 1000; 350 = 0.350)"
+            range 10 990
+            default 350
+            help
+                Ajuste fino conservado de perfiles anteriores: 350 equivale a 35%.
+                Se aplica cuando Personalizar sensibilidad en porcentaje está desactivado.
+
+        config CISTERNA_LTR_CRITICAL_PERMILLE
+            int "LTR de peligro (valor x 1000; 800 = 0.800)"
+            range 20 1000
+            default 800
+            help
+                Ajuste fino conservado de perfiles anteriores: 800 equivale a 80%.
+                No es una probabilidad de vuelco. Debe superar precaución y alerta longitudinal.
+
+    endmenu
+
+    menu "Inclinación y predicción"
+        config CISTERNA_ROLL_WARNING_DECIDEG
+            int "Inclinación lateral de precaución (décimas de grado)"
+            range 1 900
+            default 80
+            help
+                80 equivale a 8 grados. Puede activar amarillo aunque el LTR no llegue a 35%.
+                Bajar el valor avisa antes. No modifica la calibración ni las medidas del vehículo.
+
+        config CISTERNA_PITCH_DEADBAND_DECIDEG
+            int "Zona muerta longitudinal (décimas de grado)"
+            range 0 900
+            default 100
+            help
+                100 equivale a 10 grados. Ignora inclinaciones longitudinales pequeñas.
+                Debe quedar por debajo de la inclinación longitudinal de precaución.
+
+        config CISTERNA_PITCH_WARNING_DECIDEG
+            int "Inclinación longitudinal de precaución (décimas de grado)"
+            range 1 900
+            default 150
+            help
+                150 equivale a 15 grados después de restar la zona muerta longitudinal.
+                Con zona muerta de 10 grados, el aviso angular comienza a 25 grados medidos.
+                Es otra fuente de precaución, distinta al LTR lateral.
+
+        config CISTERNA_PITCH_LTR_WARNING_PERMILLE
+            int "LTR longitudinal de precaución (valor x 1000)"
+            range 10 990
+            default 450
+            help
+                450 equivale a 45% de LTR longitudinal. Debe ser menor que el umbral de peligro.
+
+        config CISTERNA_PREDICTION_MS
+            int "Horizonte de predicción (ms)"
+            range 0 5000
+            default 500
+            help
+                Horizonte de extrapolación del LTR. Predeterminado 500 ms.
+                Más tiempo puede anticipar avisos, pero amplifica cambios/ruido; 0 elimina la anticipación.
+
+        config CISTERNA_REFERENCE_RADIUS_MM
+            int "Radio de referencia para alerta por velocidad (mm)"
+            range 1000 1000000
+            default 45000
+            help
+                Radio supuesto para calcular el límite de velocidad asociado al LTR de precaución.
+                La alerta compara la velocidad GPS válida con ese límite a partir de 5 km/h.
+
+    endmenu
+
+    menu "Estabilidad de las IMU"
+        config CISTERNA_CAL_MAX_GAP_MS
+            int "Interrupción máxima entre muestras (ms)"
+            range 20 5000
+            default 500
+            help
+                Tiempo máximo sin muestra nueva durante la referencia; debe ser menor que la ventana.
+                No convierte una lectura antigua en una muestra válida.
+
+        config CISTERNA_CAL_ANGLE_MILLIDEG
+            int "Variación angular máxima (milésimas de grado)"
+            range 10 5000
+            default 500
+            help
+                500 equivale a 0,5 grados de variación durante la referencia.
+                Menor tolerancia exige más estabilidad y puede prolongar la espera.
+
+        config CISTERNA_CAL_ACCEL_MM_S2
+            int "Aceleración máxima estable (mm/s²)"
+            range 10 2000
+            default 200
+            help
+                200 equivale a 0,20 m/s². Es estabilidad para calibrar, no umbral de alerta LTR.
+
+        config CISTERNA_CAL_GYRO_MRAD_S
+            int "Giro máximo estable (milirradianes/s)"
+            range 1 1000
+            default 50
+            help
+                50 equivale a 0,05 rad/s. Comprueba giro frontal durante la referencia.
+
+        config CISTERNA_CAL_FRONT_SAMPLES
+            int "Muestras mínimas de la IMU delantera"
+            range 5 5000
+            default 30
+            help
+                Muestras nuevas mínimas, además del tiempo continuo estable.
+                Aumentarlo puede hacer que la calibración tarde más que la ventana indicada.
+
+        config CISTERNA_CAL_REAR_SAMPLES
+            int "Muestras mínimas de la IMU trasera"
+            range 5 5000
+            default 15
+            help
+                Muestras nuevas mínimas del nodo trasero, además de la ventana estable.
+
+        config CISTERNA_CAL_MOVING_DECI_KMH
+            int "Velocidad que impide calibrar (décimas de km/h)"
+            range 1 30
+            default 10
+            help
+                10 equivale a 1 km/h: una velocidad GPS válida superior impide calibrar.
+                Si no hay GPS válido se comprueba estabilidad IMU, pero el operador debe estar detenido.
+
+    endmenu
+
+    menu "GPS y vigencia de lecturas"
+        config CISTERNA_GPS_BAUD_RATE
+            int "Velocidad UART del GPS (baudios)"
+            range 1200 921600
+            default 9600
+            help
+                Debe coincidir con la UART del módulo GPS real. Un valor incorrecto impide leer NMEA.
+
+        config CISTERNA_GPS_EXPECTED_PERIOD_MS
+            int "Período esperado de actualización GPS (ms)"
+            range 100 10000
+            default 1000
+            help
+                1000 equivale a GPS de 1 Hz. Cambiar este valor no reprograma el GPS.
+                La antigüedad máxima debe ser al menos este período.
+
+        config CISTERNA_GPS_MAX_AGE_MS
+            int "Antigüedad máxima del GPS (ms)"
+            range 200 10000
+            default 1800
+            help
+                Al superar esta edad, la velocidad deja de ser utilizable y se muestra -- km/h.
+                Debe ser al menos el período de actualización; aumentarla conserva datos más antiguos.
+
+        config CISTERNA_GPS_MAX_SKEW_MS
+            int "Desfase máximo RMC/GGA (ms)"
+            range 0 2000
+            default 200
+            help
+                Desfase admisible entre épocas RMC y GGA. No debe superar la antigüedad máxima.
+
+        config CISTERNA_GPS_MIN_SATELLITES
+            int "Satélites mínimos"
+            range 3 30
+            default 4
+            help
+                Mínimo para aceptar calidad GPS. Más satélites exigidos pueden retrasar la recuperación.
+                No rebajar solo para ocultar lecturas de mala calidad.
+
+        config CISTERNA_GPS_MAX_HDOP_DECI
+            int "HDOP máximo (décimas; 40 = 4.0)"
+            range 5 100
+            default 40
+            help
+                40 equivale a HDOP 4,0. HDOP menor indica mejor geometría de satélites.
+                No es un error en metros ni un porcentaje de señal. Un máximo menor es más exigente.
+
+        config CISTERNA_GPS_SPEED_MAX_KMH
+            int "Velocidad GPS máxima aceptable (km/h)"
+            range 1 300
+            default 180
+            help
+                Descarta velocidades GPS no plausibles para la prueba. No es el límite de alerta LTR.
+
+        config CISTERNA_GPS_ACCEL_MAX_DECI
+            int "Cambio máximo de velocidad (décimas de km/h/s)"
+            range 1 2000
+            default 250
+            help
+                250 equivale a 25 km/h por segundo. Los saltos sospechosos necesitan confirmación.
+
+        config CISTERNA_GPS_CONFIRM_TOLERANCE_DECI
+            int "Tolerancia de confirmación de velocidad (décimas de km/h)"
+            range 1 1000
+            default 100
+            help
+                100 equivale a 10 km/h entre lecturas para confirmar un salto.
+
+        config CISTERNA_SENSOR_TIMEOUT_MS
+            int "Vigencia del enlace trasero (ms; no de las muestras IMU)"
+            range 200 10000
+            default 3000
+            help
+                Vigencia del enlace/nodo trasero. La edad individual de cada lectura IMU se ajusta
+                por separado en Cistable: hardware y comunicación > IMU, periodos y pantalla (500 ms por defecto).
+                Una lectura vencida o no finita nunca debe presentarse como medición nueva.
+
+    endmenu
+
+    menu "Oleaje (inactivo con agua al 100%)"
+        config CISTERNA_DAMPING_LAT_PERMILLE
+            int "Amortiguamiento lateral (valor x 1000)"
+            range 0 1000
+            default 70
+            help
+                70 equivale a 0,070. Modelo avanzado, sin efecto en agua fija al 100%.
+
+        config CISTERNA_DAMPING_LONG_PERMILLE
+            int "Amortiguamiento longitudinal (valor x 1000)"
+            range 0 1000
+            default 70
+            help
+                70 equivale a 0,070. Modelo avanzado, sin efecto en agua fija al 100%.
+
+        config CISTERNA_SLOSH_ENTER_PERCENT
+            int "Nivel que activa el péndulo (% de volumen)"
+            range 0 99
+            default 10
+            help
+                Solo llenado parcial. Debe cumplir inferior <= entrada < superior.
+                Sin efecto ahora con agua fija al 100%.
+
+        config CISTERNA_SLOSH_LEAVE_LOW_PERCENT
+            int "Nivel inferior que desactiva el péndulo (%)"
+            range 0 99
+            default 5
+            help
+                Límite inferior del modelo parcial. También debe cumplirse el umbral de entrada.
+                Sin efecto con el nivel fijo al 100%.
+
+        config CISTERNA_SLOSH_LEAVE_HIGH_PERCENT
+            int "Nivel superior que desactiva el péndulo (%)"
+            range 1 100
+            default 75
+            help
+                Límite superior del modelo parcial. Sin efecto con el nivel fijo al 100%.
+
+        config CISTERNA_PENDULUM_LAT_MM
+            int "Longitud lateral de respaldo (mm)"
+            range 10 10000
+            default 500
+            help
+                Longitud de respaldo del modelo parcial; no es la longitud física total del tanque.
+
+        config CISTERNA_PENDULUM_LONG_MM
+            int "Longitud longitudinal de respaldo (mm)"
+            range 10 20000
+            default 1000
+            help
+                Longitud de respaldo del modelo longitudinal parcial.
+
+        config CISTERNA_PENDULUM_DAMPING_PERMILLE
+            int "Amortiguamiento de respaldo (valor x 1000)"
+            range 0 10000
+            default 600
+            help
+                600 equivale a 0,600. Respaldo del modelo parcial, sin efecto ahora al 100%.
+
+    endmenu
+
+    endmenu
+
+    menu "5. Pantalla"
+        config CISTERNA_LCD_FLIP_180
+            bool "Voltear pantalla horizontal 180°"
+            default n
+            help
+                Desactivado: orientación horizontal actual (90° respecto al panel nativo).
+                Activado: horizontal invertida (270°), para montar la pantalla al revés.
+                Ambas opciones conservan el área de 480 x 320 y la misma interfaz.
+                Cambiar, guardar, compilar y cargar de nuevo el Master para aplicarlo.
+                No cambia los ejes de las IMU, la calibración ni los umbrales LTR.
+
+        menu "Colores (RGB hexadecimal)"
+            help
+                Escribir 0xRRGGBB: dos dígitos para rojo, verde y azul.
+                Negro: 0x000000. Blanco: 0xFFFFFF. Rojo puro: 0xFF0000.
+                Los valores predeterminados conservan la apariencia actual.
+                Los iconos de aviso usan el mismo color que el texto del estado.
+                Guardar, compilar y cargar el Master para aplicar los colores.
+                Solo cambia la apariencia; no modifica el cálculo ni los umbrales LTR.
+
+            config CISTERNA_LCD_SAFE_COLOR
+                hex "SEGURO: panel (verde por defecto)"
+                range 0x000000 0xFFFFFF
+                default 0x00A63E
+
+            config CISTERNA_LCD_SAFE_TEXT_COLOR
+                hex "SEGURO: texto e iconos"
+                range 0x000000 0xFFFFFF
+                default 0xFFFFFF
+
+            config CISTERNA_LCD_CAUTION_COLOR
+                hex "PRECAUCIÓN: panel (amarillo por defecto)"
+                range 0x000000 0xFFFFFF
+                default 0xFFB000
+
+            config CISTERNA_LCD_CAUTION_TEXT_COLOR
+                hex "PRECAUCIÓN: texto e iconos"
+                range 0x000000 0xFFFFFF
+                default 0x000000
+
+            config CISTERNA_LCD_DANGER_COLOR
+                hex "PELIGRO: panel (rojo por defecto)"
+                range 0x000000 0xFFFFFF
+                default 0xD50000
+
+            config CISTERNA_LCD_DANGER_TEXT_COLOR
+                hex "PELIGRO: texto e iconos"
+                range 0x000000 0xFFFFFF
+                default 0xFFFFFF
+
+            config CISTERNA_LCD_NO_DATA_COLOR
+                hex "VIGILANDO y avisos: panel (gris por defecto)"
+                range 0x000000 0xFFFFFF
+                default 0x454B50
+
+            config CISTERNA_LCD_NO_DATA_TEXT_COLOR
+                hex "VIGILANDO y avisos: texto e iconos"
+                range 0x000000 0xFFFFFF
+                default 0xFFFFFF
+
+            config CISTERNA_LCD_BACKGROUND_COLOR
+                hex "Fondo exterior al panel (negro por defecto)"
+                range 0x000000 0xFFFFFF
+                default 0x000000
+        endmenu
+    endmenu
+
+    config CISTERNA_TEST_MODE
+        bool
+        default n
     config CISTERNA_TEST_VALUE
-        int "Nivel simulado del tanque"
-        range 0 120
+        int
         default 65
-        depends on CISTERNA_TEST_MODE
+        range 0 120
 endmenu
+
+config CISTABLE_NODE_MASTER
+    bool
+    default y
+
+rsource "../../shared/Kconfig.node"

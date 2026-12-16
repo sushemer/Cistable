@@ -20,6 +20,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include <assert.h>
+#include "sdkconfig.h"
 #include "display_port.h"
 #include "board_spi_pins.h"
 
@@ -35,16 +36,25 @@
 
 static const char *TAG = "example";
 
+static lv_display_rotation_t display_initial_rotation(void)
+{
+#if defined(CONFIG_CISTERNA_LCD_FLIP_180) && CONFIG_CISTERNA_LCD_FLIP_180
+    return LV_DISPLAY_ROTATION_270;
+#else
+    return LV_DISPLAY_ROTATION_90;
+#endif
+}
+
 // Using SPI2 in the example
 #define LCD_HOST  BOARD_SHARED_SPI_HOST
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //////////////////// Please update the following configuration according to your LCD spec //////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-#define EXAMPLE_LCD_PIXEL_CLOCK_HZ     (20 * 1000 * 1000)
+#define EXAMPLE_LCD_PIXEL_CLOCK_HZ CONFIG_CISTABLE_MASTER_LCD_SPI_HZ
 /* Pinout del LCD ST7796S en SPI2, libre de conflicto con GPS y la IMU frontal. */
-#define EXAMPLE_PIN_NUM_LCD_DC         9
-#define EXAMPLE_PIN_NUM_LCD_RST        8
+#define EXAMPLE_PIN_NUM_LCD_DC         NODE_LCD_DC
+#define EXAMPLE_PIN_NUM_LCD_RST        NODE_LCD_RST
 #define EXAMPLE_PIN_NUM_LCD_CS         BOARD_LCD_CS_GPIO
 #define EXAMPLE_PIN_NUM_TOUCH_CS       15
 
@@ -215,7 +225,10 @@ lv_display_t *display_init(void)
     lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
     // set the callback which can copy the rendered image to an area of the display
     lv_display_set_flush_cb(display, example_lvgl_flush_cb);
-    lv_display_set_rotation(display, LV_DISPLAY_ROTATION_90);
+    const lv_display_rotation_t rotation = display_initial_rotation();
+    lv_display_set_rotation(display, rotation);
+    ESP_LOGI(TAG, "Pantalla horizontal 480x320: %s",
+             rotation == LV_DISPLAY_ROTATION_270 ? "invertida (270 grados)" : "normal (90 grados)");
 
     ESP_LOGI(TAG, "Install LVGL tick timer");
     // Tick interface for LVGL (using esp_timer to generate 2ms periodic event)

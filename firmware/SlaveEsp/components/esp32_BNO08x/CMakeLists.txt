@@ -4,7 +4,7 @@
 # canonical, and v6 tightens the rules so missing direct REQUIRES
 # surface as build errors. Keep both spellings supported by adding
 # the split components only when the running IDF is v5.2 or newer.
-set(reqs driver esp_timer freertos log cmock)
+set(reqs driver esp_timer freertos log)
 if("${IDF_VERSION_MAJOR}.${IDF_VERSION_MINOR}" VERSION_GREATER_EQUAL "5.2")
     list(APPEND reqs esp_driver_gpio esp_driver_spi)
 endif()

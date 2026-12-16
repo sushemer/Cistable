@@ -174,17 +174,11 @@ static void network_task(void *arg)
         if (s_connected && s_got_ip && s_reporting_enabled &&
             (s_sleep_until_us == 0 || now_us >= s_sleep_until_us) &&
             now_us - s_last_report_us >= (int64_t)s_report_interval_ms * 1000LL) {
-            network_status_payload_t status = {.node_id=s_node_id, .flags=NETWORK_FLAG_AP_ONLINE};
+            network_status_payload_t status = {.node_id=s_node_id, .flags=NETWORK_FLAG_AP_ONLINE, .risk_level=NETWORK_RISK_UNKNOWN};
             s_provider(&status);
             if (s_reporting_enabled) status.flags |= NETWORK_FLAG_REPORTING_ENABLED;
             status.report_interval_ms = (uint16_t)s_report_interval_ms;
-            if (status.ltr >= 0.8f || status.ltr <= -0.8f) {
-                status.risk_level = NETWORK_RISK_CRITICAL;
-            } else if (status.ltr >= 0.35f || status.ltr <= -0.35f) {
-                status.risk_level = NETWORK_RISK_CAUTION;
-            } else {
-                status.risk_level = NETWORK_RISK_SAFE;
-            }
+
             uint8_t packet[80]; size_t length;
             if (network_packet_encode(NETWORK_HEADER_NODE, NETWORK_CMD_STATUS, &status,
                                       sizeof(status), packet, sizeof(packet), &length)) {
@@ -205,6 +199,12 @@ static void network_task(void *arg)
 
 esp_err_t network_client_start(uint8_t node_id, network_status_provider_t provider)
 {
+    if (!CONFIG_CISTABLE_AUX_ACTIVE) {
+        s_reporting_enabled = false;
+        ESP_LOGI(TAG, "Red auxiliar desactivada en menuconfig; ESP-NOW independiente");
+        return ESP_OK;
+    }
+    if (!node_aux_credentials_valid()) return ESP_ERR_INVALID_ARG;
     if (!provider) return ESP_ERR_INVALID_ARG;
     s_node_id = node_id; s_provider = provider;
     ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT,

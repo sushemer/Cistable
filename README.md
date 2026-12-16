@@ -7,19 +7,24 @@ y los registros de ensayos se conservan en sus respectivas carpetas.
 
 ## Firmware activo
 
+El agua es por ahora **100% supuesto**, sin sensor/relé; los GPIO y parámetros
+reales del tanque siguen pendientes. La referencia de IMU no declara que
+todo el sistema esté calibrado o sea seguro.
+
 Los proyectos de producción se desarrollan con **ESP-IDF 5.5.2**:
 
 - [`MasterEsp`](firmware/MasterEsp/): nodo de cabina ESP32-S3; integra
   IMU, GPS, pantalla y recepción ESP-NOW.
-- [`SlaveEsp`](firmware/SlaveEsp/): nodo de cisterna; el `sdkconfig` actual
-  selecciona ESP32 clásico. Lee la IMU y el sensor de nivel por RS-485/Modbus
-  RTU y transmite por ESP-NOW.
+- [`SlaveEsp`](firmware/SlaveEsp/): nodo trasero ESP32-S3 con IMU y microSD.
+  Usa por ahora agua fija al 100% supuesto, sin activar sensor ni relé.
 - [`shared`](firmware/shared/): estructuras compartidas para ESP-NOW y para
   el servicio auxiliar de telemetría UDP.
 
 El enlace principal entre Master y Slave es ESP-NOW en el canal 1. El paquete
-de sensores `TankPayload` mide **17 bytes** y la respuesta de telemetría del
-Master mide **46 bytes**. El código también conserva un cliente Wi-Fi/UDP
+trasero `RearSensorPayload` mide **65 bytes**; el diagnóstico del Master mide
+**250 bytes** y su mensaje adicional de calibración **76 bytes**.
+El cuerpo antiguo `TankPayload` conserva 17 bytes dentro de la trama nueva.
+El código también conserva un cliente Wi-Fi/UDP
 auxiliar que busca un servicio local; no es necesario para el intercambio
 ESP-NOW ni para el cálculo local. No hay un firmware servidor de ese servicio
 en este repositorio. El cableado, los estados de sensores y las limitaciones
@@ -35,6 +40,7 @@ actuales se documentan en los README de cada proyecto.
 | [`hardware/`](hardware/) | Diagramas y conexiones de los nodos. |
 | [`docs/`](docs/) | Arquitectura, protocolos, decisiones y guía de trabajo. |
 | [`configuracion-local/`](configuracion-local/) | Orientación sobre ajustes locales; no guardar secretos en Git. |
+| [`tools/`](tools/) | Captura del monitor serial y conversión de registros a Excel/recorrido. |
 
 ## Compilación
 
@@ -44,8 +50,14 @@ correspondiente habilitado. Por ejemplo, para el nodo de cabina:
 ```powershell
 Set-Location .\firmware\MasterEsp
 idf.py set-target esp32s3
+idf.py menuconfig
 idf.py build
 ```
+
+Ambos nodos tienen el menú **Cistable: hardware y comunicación** para GPIO,
+MAC, periodos, agua/relé y registro; el Master conserva **Cisterna LTR**.
+Las opciones se describen en los README de [Master](firmware/MasterEsp/README.md)
+y [Slave](firmware/SlaveEsp/README.md).
 
 Consulta [`firmware/README.md`](firmware/) y el README de la aplicación
 antes de compilar o conectar hardware. La lógica de riesgo no está certificada

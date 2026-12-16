@@ -282,5 +282,4 @@ class BNO08x
         static const constexpr char* TAG = "BNO08x"; ///< Class tag used for serial print statements
 
         friend class BNO08xSH2HAL;
-        friend class BNO08xTestHelper;
 };

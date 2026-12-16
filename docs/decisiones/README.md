@@ -50,8 +50,8 @@ evita tender el enlace de datos entre nodos por debajo del chasis. El RS-485
 se conserva para el tramo local del sensor de nivel hacia el nodo de cisterna;
 no es el enlace entre Master y Slave.
 
-**Consecuencias y compatibilidad.** La estructura `TankPayload` de la
-implementación actual mide **17 bytes**. Algunos documentos y diagramas del
+**Consecuencias y compatibilidad.** El paquete actual `RearSensorPayload`
+mide **65 bytes** e incluye el cuerpo `TankPayload` de 17 bytes. Algunos documentos y diagramas del
 respaldo muestran paquetes anteriores de 29 bytes, dos IMU traseras u otras
 configuraciones. Esos formatos son históricos y no deben usarse para modificar
 el firmware vigente. El código conserva también una ruta local auxiliar
@@ -83,11 +83,9 @@ para el inicio del enlace ESP-NOW en aquella prueba, frente a intervalos
 mayores observados para las otras alternativas probadas. Es un resultado de
 esa configuración, no una garantía del tiempo de arranque en frío de cualquier
 versión del producto. El menor consumo frente a Raspberry Pi 5 es un criterio
-comparativo, no una medición de consumo de la unidad instalada. En el árbol
-actual, `MasterEsp/sdkconfig` selecciona ESP32-S3, pero
-`SlaveEsp/sdkconfig` selecciona ESP32 clásico y `main.cpp` usa su mapa de
-pines de esa placa. El objetivo real del Slave debe confirmarse antes de
-compilar o cablear; no se debe asumir que ya se migró a ESP32-S3.
+comparativo, no una medición de consumo de la unidad instalada. En esta rama ambos proyectos usan defaults ESP32-S3 N16R8; el pinout físico
+sigue pendiente. La compilación S3 no sustituye la confirmación de memoria,
+cableado y pruebas en las placas reales.
 
 ## ADR-004: buses de sensores y adquisición local
 
@@ -110,7 +108,7 @@ válida.
 | Nodo | Implementación documentada |
 |---|---|
 | MasterEsp | `SPI2_HOST` para la pantalla y `SPI3_HOST` para la BNO085 frontal. GPS6MV2 por UART2. |
-| SlaveEsp | BNO08x en `SPI2_HOST`, microSD en `SPI3_HOST`; QDY30A por UART2/RS-485, Modbus RTU a 9600 baudios, 8N1, dirección 1 y registro `0x0004`; GPIO4 conmuta el relé. El `sdkconfig` vigente selecciona ESP32 clásico. |
+| SlaveEsp | BNO08x en `SPI2_HOST`, microSD en `SPI3_HOST`; objetivo ESP32-S3. Por ahora `NODE_WATER_MODE=3`: agua fija al 100% supuesto, sin sensor/relé. Modo real opcional: QDY30A por UART2/RS-485, Modbus RTU a 9600 baudios, 8N1, dirección 1 y registro `0x0004`; GPIO del relé configurable. |
 
 El taller 8 contiene una asignación preliminar de pines que no coincide en
 todas las señales con el firmware actual. En particular, no se debe inferir
@@ -156,9 +154,12 @@ confirmar el tendido real antes del montaje.
 
 Se adopta como referencia la unidad **Navistar MV607 SBA**, con sistema
 eléctrico nominal de **12 V**. La planilla registra una cisterna de
-**1.200–1.500 L**, de **220 cm** de diámetro, **124 cm** de alto y **304 cm**
+**1.200–1.500 con unidad por confirmar**, de **220 cm** de diámetro, **124 cm** de alto y **304 cm**
 de largo, y una distancia entre ejes de **392 cm**. Las medidas se usan como
 datos de diseño iniciales, no como una inspección certificada de cada vehículo.
+La unidad de capacidad y el volumen útil siguen pendientes; no se convierten a
+litros ni galones por suposición. El volumen geométrico del modelo no confirma
+la capacidad útil del tanque instalado.
 
 ## Fuentes y control de versiones
 

@@ -41,6 +41,9 @@ typedef struct {
     float linear_accel_m_s2[3];     // Aceleración lineal X/Y/Z, m/s².
     float gyro_rad_s[3];            // Velocidad angular X/Y/Z, rad/s.
     int64_t sample_time_us;         // Tiempo local de recepción desde el arranque, µs.
+    int64_t orientation_time_us;
+    int64_t acceleration_time_us;
+    int64_t gyro_time_us;
 } imu_bno085_sample_t;
 
 // NOTA: el driver C++ subyacente mantiene estado SH-2 global; no usar dos handles

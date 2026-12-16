@@ -1,27 +1,42 @@
 # Arquitectura del sistema
 
-La arquitectura de producción tiene dos nodos embebidos: MasterEsp, cuyo
-objetivo configurado es ESP32-S3, y SlaveEsp, cuyo `sdkconfig` vigente
-selecciona ESP32 clásico. MasterEsp adquiere datos de cabina y recibe las
-muestras de cisterna; SlaveEsp lee su IMU y el
-sensor de nivel. ESP-NOW, canal 1, es el enlace principal entre ambos. El
-código actual conserva además un cliente Wi-Fi/UDP de telemetría auxiliar que
-busca un servicio local externo; ese servicio no está implementado en este
-repositorio y no es necesario para el enlace ESP-NOW. La implementación está
-documentada en [`firmware/`](../../firmware/).
+El sistema tiene dos nodos ESP32-S3: **MasterEsp**, en cabina, y **SlaveEsp**,
+en la parte trasera. El Master recibe su IMU frontal, el GPS y las muestras
+traseras; calcula el LTR y actualiza la pantalla. El Slave adquiere su IMU y
+registra los componentes y resultados en microSD.
 
-```text
-BNO085 frontal ─┐
-GPS6MV2 ────────┼──> MasterEsp (cabina) <── ESP-NOW, canal 1 ── SlaveEsp (cisterna)
-Pantalla ───────┘                                              ├─ BNO08x
-                                                              └─ QDY30A por RS-485
+El agua se toma al 100% por defecto, sin activar sensor ni relé. El modo de
+medición real queda disponible en la configuración. Los nodos se comunican por
+ESP-NOW, canal 1 por defecto, configurable en ambos.
 
-MasterEsp / SlaveEsp ── Wi-Fi local / UDP ──> servicio receptor externo
+## Recorrido de los datos
+
+```mermaid
+flowchart LR
+    IF[IMU frontal] --> M[MasterEsp: cálculo LTR]
+    GPS[GPS] --> M
+    IT[IMU trasera] --> S[SlaveEsp]
+    S -->|ESP-NOW: muestras traseras| M
+    M --> LCD[Pantalla LCD]
+    M -->|ESP-NOW: resultados y calibración| S
+    S --> SD[MicroSD: CSV por sesión]
+    SD -->|Copiar a la computadora| C[Conversor]
+    C --> X[Excel: tablas, gráficas y recorrido GPS]
 ```
 
-La última línea representa una ruta auxiliar vigente: ambos nodos buscan un
-servicio local externo por Wi-Fi y UDP. El receptor no está incluido en este
-repositorio. El canal funcional entre cabina y cisterna es ESP-NOW.
+1. Cada nodo recoge sus lecturas con sus tiempos de adquisición.
+2. El Slave envía sus muestras al Master; este comprueba validez, vigencia y referencia.
+3. El Master calcula el riesgo con los datos disponibles y actualiza la LCD.
+   Sin GPS válido, la velocidad es desconocida; no se sustituye por cero.
+4. El Master devuelve diagnóstico, resultados y calibración al Slave, que los
+   registra junto con su IMU y el dato de agua, sin esperar fecha GPS.
+5. Al terminar la prueba se copian los CSV de la tarjeta a la computadora y
+   se convierten a un libro Excel para análisis.
+
+El cliente Wi-Fi/UDP auxiliar es opcional y se conserva como función existente.
+Su receptor externo no forma parte del repositorio. La configuración de GPIO,
+periodos y comunicaciones está en menuconfig de
+[Master](../../firmware/MasterEsp/README.md) y [Slave](../../firmware/SlaveEsp/README.md).
 
 ## Diagramas de antecedentes
 
@@ -47,22 +62,25 @@ cabina/cisterna. Algunos detalles pertenecen a propuestas anteriores:
 - La máquina de estados usa umbrales `0.50` y `0.75` y un timeout de 200 ms;
   esos valores no son la configuración vigente del firmware.
 - La documentación preliminar ESP-NOW contiene un formato de 29 bytes. El
-  formato vigente es `TankPayload` de **17 bytes**; véase
+  formato vigente es `RearSensorPayload` de **65 bytes** con cuerpo
+  `TankPayload` de 17 bytes; véase
   [`docs/protocolos/`](../protocolos).
 - El cableado de buses también evolucionó: MasterEsp actual usa `SPI2_HOST`
   para pantalla y `SPI3_HOST` para la BNO085; SlaveEsp usa `SPI2_HOST` para su
-  BNO08x. Los pinouts de producción están en los README de ambos nodos.
+  BNO08x y SPI3 para microSD. Los GPIO nuevos están pendientes en menuconfig;
+  no usar los mapas antiguos como cableado definitivo.
 
 ## Responsabilidades vigentes
 
 - **MasterEsp:** lectura GPS e IMU frontal, cálculo de telemetría e interfaz;
   recibe la IMU trasera y nivel de agua por ESP-NOW, canal 1.
-- **SlaveEsp:** adquisición de IMU, control por relé y lectura RS-485/Modbus
-  RTU; transmite `TankPayload` de 17 bytes cada 20 ms y recibe telemetría de
-  46 bytes.
-- **Servicio UDP auxiliar:** los dos nodos contienen un cliente que intenta
-  asociarse a una red local definida en `firmware/shared/network_protocol.h` y reporta
-  a `192.168.4.1:5000`. No hay un receptor de esos datagramas en el árbol
+- **SlaveEsp:** adquisición de IMU y microSD, con agua fija al 100% supuesto
+  en las pruebas actuales. Transmite 65 bytes cada 20 ms y recibe diagnóstico
+  de 250 bytes y calibración de 76 bytes; registra sin esperar GPS. El modo
+  opcional de agua real usa RS-485/relé, desactivado en este perfil.
+- **Servicio UDP auxiliar:** los dos nodos contienen un cliente opcional cuyos
+  parámetros se definen en menuconfig. La IP de destino es fija, `192.168.4.1`,
+  y el puerto es 5000 por defecto, configurable. No hay un receptor de esos datagramas en el árbol
   actual; la adquisición, el cálculo y ESP-NOW se ejecutan sin conectividad
   celular ni nube.
 

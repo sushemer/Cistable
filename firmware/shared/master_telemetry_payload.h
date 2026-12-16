@@ -16,6 +16,7 @@ enum {
     MASTER_RISK_GREEN = 0,
     MASTER_RISK_YELLOW = 1,
     MASTER_RISK_RED = 2,
+    MASTER_RISK_UNKNOWN = 3,
 };
 
 typedef struct __attribute__((packed)) {

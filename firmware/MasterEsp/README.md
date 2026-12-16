@@ -28,14 +28,19 @@ El master:
 
 El punto de entrada está en [`main/main.c`](main/main.c). `app_main()` crea los servicios y tareas, mientras que `sensor_task()` reúne las muestras y calcula la telemetría.
 
+El perfil LTR se edita con `idf.py menuconfig` → **Cisterna LTR**: datos del vehículo,
+sensibilidad en porcentaje, calibración y ajustes avanzados. Se conservan los valores
+anteriores como predeterminados y los perfiles finos guardados. El perfil local se valida y aplica
+al encender; no espera una configuración por red. Cada ajuste incluye ayuda en menuconfig.
+
 ### Flujo de arranque
 
-1. Se crea `s_data_mutex`, usado para proteger la telemetría compartida.
-2. Se inicializa el bus SPI compartido para la pantalla.
-3. Se inicia el lector GPS.
-4. Se crean tareas independientes para la IMU frontal, pantalla, ESP-NOW, sensores y GUI.
-5. IMU y ESP-NOW reintentan su inicialización cada cinco segundos si el hardware no está disponible.
-6. La pantalla espera dos segundos antes de inicializar LVGL.
+1. Imprime la MAC, valida/aplica el perfil local y valida el pinout; si este falta, no activa periféricos.
+2. Crea el mutex de telemetría e inicializa SPI de pantalla y GPS.
+3. Crea las tareas de IMU frontal, pantalla, ESP-NOW, sensores y GUI.
+4. IMU/ESP-NOW reintentan su inicialización cada cinco segundos si faltan.
+5. La pantalla espera dos segundos antes de inicializar LVGL.
+6. Cada IMU completa la ventana de tare; el GPS puede llegar después.
 
 ## 2. Organización del proyecto
 
@@ -59,43 +64,40 @@ El punto de entrada está en [`main/main.c`](main/main.c). `app_main()` crea los
 
 ## 3. Hardware y pines
 
-### SPI compartido: LCD
+El menú **Cistable: hardware y comunicación → 1. Pines y cableado** trae el
+cableado activo publicado del Master. Se puede editar cada GPIO antes de
+confirmar el cableado del módulo. Los antiguos `master_pins.h` no se incluyen.
 
-El bus compartido es `SPI2_HOST`:
+| Señal | GPIO predeterminados del Master |
+|---|---|
+| LCD SPI2 | MOSI 11, MISO 13, SCLK 12, CS 10, DC 9, RESET 8 |
+| IMU frontal SPI3 | MOSI 6, MISO 7, SCLK 5, CS 4, HINT 15, RESET 16 |
+| GPS UART2 | RX 18; TX sin conexión (`UART_PIN_NO_CHANGE`) |
+| BOOT del S3 | GPIO 0; habilitado por defecto, configurable desde «Usar BOOT para seleccionar el vehículo» |
 
-| Señal | GPIO |
-|---|---:|
-| SCLK | 12 |
-| MOSI | 11 |
-| MISO | 13 |
-| LCD CS | 10 |
+La confirmación del cableado y las comprobaciones de GPIO se mantienen antes
+de iniciar periféricos. La MAC propia se imprime antes de esa comprobación.
 
-Estos valores están en [`main/board_spi_pins.h`](main/board_spi_pins.h). Al cambiar un GPIO, revisar también que no exista conflicto con otro periférico y recompilar desde limpio.
+| Componente | Opciones de pines del menú | Bus |
+|---|---|---|
+| LCD ST7796S | LCD SCLK/MOSI/MISO/CS/DC/RST | SPI2 |
+| BNO085 frontal | IMU MOSI/MISO/SCLK/CS/HINT/RST | SPI3, 3 MHz por defecto |
+| GPS6MV2 | GPS RX y TX opcional | UART2, 9600 8N1 por defecto |
+| Botón de selección | Botón físico opcional | Pull-up y activo bajo |
 
-### IMU frontal BNO085
-
-La BNO085 usa un bus SPI separado, `SPI3_HOST`:
-
-| Señal | GPIO |
-|---|---:|
-| MOSI | 6 |
-| MISO | 7 |
-| SCLK | 5 |
-| CS | 4 |
-| INT/HINT | 15 |
-| RESET | 16 |
-
-La configuración está en [`main/modules/imu/imu_module.cpp`](main/modules/imu/imu_module.cpp). El sensor se configura a 3 MHz, con reportes cada 20 ms y una tarea de servicio de 2 ms. PS0 y PS1 deben estar en nivel alto para seleccionar SPI.
+LCD MISO y LCD RESET admiten `-1` si no se usan. El botón se habilita o
+deshabilita con su opción del menú, conservando GPIO 0 como referencia. PS0/PS1 del BNO085
+deben seleccionar SPI. La IMU genera reportes cada 20 ms y su servicio se
+consulta cada 2 ms. El perfil de memoria es S3 N16R8 (16 MB flash, 8 MB PSRAM
+octal); confirmar el módulo antes de cargar. SPI, reportes y pausas se ajustan
+en **2. IMU, periodos y pantalla**; MAC/canal en **3. Radio y red auxiliar**.
+Los campos del menú indican unidades y límites de cada parámetro.
 
 ### GPS6MV2
 
-La configuración editable está en [`main/modules/gps/driver/gps_config.h`](main/modules/gps/driver/gps_config.h):
-
-- UART2.
-- 9600 baudios, 8N1.
-- RX del ESP32 en GPIO18.
-- TX sin usar (`UART_PIN_NO_CHANGE`).
-- Se aceptan como utilizables, inicialmente, al menos 4 satélites y HDOP de hasta 4.0.
+Los criterios de calidad siguen en
+[`gps_config.h`](main/modules/gps/driver/gps_config.h): al menos cuatro
+satélites, HDOP ≤ 4,0, edad ≤ 1800 ms y diferencia de época RMC/GGA ≤ 200 ms.
 
 La velocidad no debe tratarse como válida hasta que `gps.validation.usable_for_speed` sea verdadero.
 
@@ -103,30 +105,12 @@ Para la telemetría, `main.c` compara esa velocidad validada con las muestras nu
 
 La fusión es una corrección experimental de baja velocidad/parado, no una integración inercial de aceleración para estimar velocidad durante la marcha. Validar sus umbrales con datos de referencia antes de usarla para decisiones de seguridad.
 
-Para probar los cálculos que usan velocidad sin un fix GPS, editar las constantes al inicio de
-[`main/main.c`](main/main.c): poner `GPS_SPEED_TEST_MODE` en `1` y elegir
-`GPS_SPEED_TEST_SPEED_KMH` en km/h. El GPS seguirá leyendo y validando sus datos reales, pero la
-telemetría usará la velocidad fija configurada; el estado de fix reportado seguirá reflejando el
-GPS real. Volver a poner el modo en `0` para usar la velocidad GPS normalmente y recompilar.
-
-### LCD y botón
-
-La pantalla ST7796S es de 320x480 y usa SPI2. Sus señales específicas se encuentran en [`main/modules/display/display_port.c`](main/modules/display/display_port.c):
-
-- DC: GPIO9.
-- RST: GPIO8.
-- CS: GPIO10.
-
-El botón de selección de vehículo está en GPIO1, con pull-up interno y activo en nivel bajo. Está definido en [`main/modules/display/interface.c`](main/modules/display/interface.c).
-
-La pantalla táctil está desactivada por defecto. Si se habilita, el driver
-configura su CS en GPIO15, que coincide con la señal INT de la IMU; por tanto,
-no debe activarse sin resolver primero ese conflicto de cableado. El firmware
-actual no configura buzzer ni LEDs de estado.
-
 ## 4. Protocolo del nodo trasero
 
-Cada trama ESP-NOW válida debe tener exactamente `sizeof(TankPayload)` bytes: actualmente **17 bytes**, sin padding, porque la estructura está marcada como `packed`.
+La trama trasera activa es `RearSensorPayload` v1 de **65 bytes**, con
+marcas de lectura/envío, boot, secuencia y aceleración XYZ. El cuerpo
+`TankPayload` de 17 bytes permanece embebido. La trama antigua de 17 bytes
+se reconoce para observación, pero no completa el nuevo tare trasero.
 
 | Bytes | Campo | Unidad |
 |---:|---|---|
@@ -145,28 +129,27 @@ Flags definidos en [`main/tank_payload.h`](main/tank_payload.h):
 
 El canal ESP-NOW está fijado a `1` en `main.c` (`ESPNOW_CHANNEL`). El master registra su MAC al arrancar. El tiempo máximo aceptado sin recibir datos del esclavo es de tres segundos (`SENSOR_TIMEOUT_US`).
 
-Al recibir una trama válida del Slave, el Master registra dinámicamente la MAC
-STA de origen como peer y envía `MasterTelemetryPayload` de **46 bytes** cada
-100 ms. La fecha y
-hora se copian de los campos UTC RMC ya analizados por `gps_module`; el flag
-`gps_time_valid` solo se activa cuando el fix/velocidad y fecha/hora RMC son
-válidos. El payload incluye velocidad, LTR firmado/absoluto/predicho,
-aceleración lateral efectiva, roll/pitch medios, nivel porcentual, riesgo y
-calidad de sensores; el orden exacto está en
-[`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h).
-Cada nodo mantiene como máximo un envío ESP-NOW pendiente y omite muestras si
-el callback de radio todavía no confirma el envío anterior.
+Al recibir una trama del Slave, el Master aprende la MAC STA de origen y
+envía `DiagnosticPayload` v1 de **250 bytes** cada 100 ms. Incluye el resumen
+`MasterTelemetryPayload` de 46 bytes, además de IMU frontal, calidad/edad de
+GPS, resultados individuales, estados de tare, arranque y secuencia. La fecha
+UTC procede del RMC y solo se marca válida con fecha/fix utilizables.
 
-El Slave guarda esas muestras en un CSV de calibración en microSD y convierte
-la hora UTC a `America/Tijuana`. El formato binario compartido se define en
-[`../shared/master_telemetry_payload.h`](../shared/master_telemetry_payload.h).
+El Slave guarda archivos separados por componente desde el inicio de la sesión,
+aunque no haya hora GPS. Conserva tiempos relativos y UTC/Tijuana del RMC cuando
+existe. Cada nodo limita el radio a un envío pendiente. Actualizar ambos
+firmwares: el Slave antiguo no acepta el retorno de 250 bytes. Véase la
+[README del Slave](../SlaveEsp/README.md) y
+[`diagnostic_payload.h`](../shared/diagnostic_payload.h).
 
 **Regla importante:** si se modifica `TankPayload`, modificar también el emisor y mantener idénticos el orden, tipos, unidades y tamaño de la estructura.
 
 ### Cliente Wi-Fi/UDP auxiliar
 
 `network_init_task` espera a que ESP-NOW esté inicializado y luego inicia el
-cliente declarado en `main/network_client.c`. Este escanea durante hasta 10 s
+cliente declarado en `main/network_client.c`. Las opciones de red se ajustan
+desde menuconfig.
+Busca el AP en canal 1 durante hasta 10 s
 el SSID `Cisterna_LTR_AP` (configurado en
 [`../shared/network_protocol.h`](../shared/network_protocol.h)); al conectarse,
 envía reportes UDP a `192.168.4.1:5000`, con intervalo inicial de 2 s, y
@@ -177,7 +160,41 @@ del repositorio y no se requiere conexión celular ni a la nube.
 
 ## 5. Cálculo de telemetría y riesgos
 
-Los parámetros físicos y umbrales están agrupados al inicio de [`main/main.c`](main/main.c). Los más importantes son:
+Los parámetros físicos se ajustan en **menuconfig → Cisterna LTR →
+1. Datos del vehículo y tanque**:
+
+- **Modelo inicial si no hay selección guardada** define el pequeño o el grande
+  que se usa cuando NVS no contiene una selección válida y utilizable.
+- **Modelo A: pequeño** conserva los valores que se estaban usando y permite
+  ajustar sus ocho medidas, sin perder las opciones guardadas anteriormente.
+- **Modelo B: grande** tiene campos independientes con supuestos para pruebas:
+  vía 2000 mm, entre ejes 4200 mm, masa 8000 kg, CG vacío/lleno 1400/1800 mm y
+  tanque de 2300 × 1500 × 4000 mm (ancho × alto × largo). No corresponden a un
+  modelo identificado ni a medidas verificadas del grande. Reemplazarlos por
+  sus datos reales; `0` permite marcar una medida pendiente y bloquea su selección.
+- La densidad del líquido y la sensibilidad de las alertas siguen siendo comunes.
+
+Ambos menús de medidas permanecen accesibles al cambiar de modelo para conservar
+los ajustes de cada uno. La pantalla arranca resaltando la silueta restaurada
+desde NVS o la predeterminada de menuconfig. Una pulsación sostenida de
+**BOOT (GPIO 0) durante 1,2 s** alterna
+los perfiles completos, incluida masa y distancia entre ejes; la próxima
+actualización muestra la silueta y el riesgo del mismo perfil. Cada pulsación
+actúa una vez: soltar antes de repetir. El GPIO, habilitación y duración se
+ajustan en **Cistable: hardware y comunicación → 1. Pines y cableado**.
+El cambio se rechaza si una velocidad GPS válida indica movimiento. Sin GPS
+el operador debe comprobar que está detenido. No se repite la calibración IMU.
+El modelo seleccionado se guarda en la flash interna mediante NVS y se recupera
+al reiniciar o apagar/encender. Solo se guarda el identificador del modelo;
+sus medidas siguen viniendo de menuconfig y las IMU se calibran al encender.
+La escritura ocurre al cambiar de selección, fuera del mutex de sensores;
+restaurar o seleccionar de nuevo el modelo ya guardado no vuelve a escribir.
+Si falla la escritura, el modelo aplicado sigue funcionando en RAM y se avisa
+por consola que no quedó guardado. Borrar la flash/NVS elimina la selección.
+Mantener BOOT durante un reinicio activa el modo de descarga habitual del S3.
+Estos valores son parámetros del código, no medidas físicas nuevas confirmadas.
+
+Los predeterminados conservados para el pequeño son:
 
 | Constante | Valor actual | Uso |
 |---|---:|---|
@@ -192,7 +209,7 @@ Los parámetros físicos y umbrales están agrupados al inicio de [`main/main.c`
 | `PITCH_LTR_WARNING_THRESHOLD` | 0.45 | Umbral de advertencia longitudinal. |
 | `CRITICAL_LTR_THRESHOLD` | 0.80 | Umbral crítico. |
 | `STATIC_RISK_ROLL_THRESHOLD_DEG` | 8° | Umbral de inclinación lateral. |
-| `PITCH_DEADBAND_DEG` / `STATIC_PITCH_RISK_THRESHOLD_DEG` | 10° / 15° | Banda muerta y umbral de riesgo longitudinal. |
+| `PITCH_DEADBAND_DEG` / `STATIC_PITCH_RISK_THRESHOLD_DEG` | 10° / 15° | Se resta la zona muerta antes del umbral: aviso angular desde 25° medidos respecto al cero. |
 | `REFERENCE_TURN_RADIUS_M` | 45 m | Radio usado para la predicción de giro. |
 
 El módulo [`main/modules/ltr/ltr_module.h`](main/modules/ltr/ltr_module.h) usa:
@@ -213,16 +230,39 @@ La aceleración lineal de la IMU ya excluye la gravedad; no se debe restar `g` o
 
 El valor actual en [`main/main.c`](main/main.c) es `-1`, por lo que se usa la lectura del nodo trasero. Para probar con un nivel fijo, cambiarlo a un valor entre `0` y `120` y recompilar.
 
-Entre 10% y 75% de llenado se activa el modelo de péndulo. Se usan longitudes de 0.50 m para movimiento lateral y 1.00 m para movimiento longitudinal. El volumen se estima con la geometría elíptica del tanque mediante `water_liters()`.
+El modo de péndulo entra a 10% de volumen y permanece hasta bajar a 5% o subir
+a 75%. Se utiliza una aproximación lateral dependiente del llenado con d=bp e
+I=mp*ap²; su frecuencia coincide con la calculada. Las longitudes fijas son
+respaldos, no el modelo completo de Trammel. El peralte usa aceleración frontal
+medida y un reloj independiente. Véase la
+[auditoría matemática](FUNDAMENTACION_MATEMATICA_Y_PENDIENTES.md) para fórmulas,
+pruebas y parámetros físicos todavía por confirmar.
 
 ### Tare automático
 
-Al arrancar se acumulan muestras estacionarias para compensar el montaje:
+Al arrancar se exige, por defecto, una ventana continua de tres segundos estables para
+cada IMU, con al menos 30 muestras frontales y 15 traseras. Se verifica rango
+roll/pitch ≤ 0,5°, aceleración ≤ 0,20 m/s² y, en el frontal, giro ≤ 0,05 rad/s.
+Una separación > 500 ms, movimiento o muestra inválida reinicia la ventana.
+Duración, muestras mínimas y criterios se ajustan en **Cisterna LTR →
+3. Calibración al encender** y **4. Ajustes avanzados**; las cifras anteriores
+corresponden al perfil predeterminado.
+Solo se aplican offsets cuando termina cada ventana.
 
-- IMU frontal: 30 muestras, ignorando muestras con giro mayor o igual a 0.05 rad/s.
-- IMU trasera: 15 muestras válidas.
+Debe mantenerse el vehículo detenido en la referencia nivelada prevista: una
+IMU estable no demuestra reposo. No necesita GPS para terminar el tare; si ya
+hay velocidad GPS válida > 1 km/h, no acepta la ventana. Puede completar el
+tare bajo techo y salir sin reiniciar; un fix posterior se incorpora sin
+recalibrar. `telemetry_tare_sensors()` reinicia ventanas y estimador de peralte.
+Sin GPS la velocidad permanece desconocida; un fix posterior se incorpora
+sin cambiar los ceros de las IMU. Si solo reinicia el Slave, el Master conserva
+la referencia trasera ya completada y vuelve a usar sus lecturas cuando son
+válidas y vigentes. Si la referencia aún estaba incompleta, reinicia esa ventana.
 
-El tare no corrige el sensor físicamente; solo resta el promedio inicial. La función `telemetry_tare_sensors()` reinicia ambos procesos y puede conectarse a un botón o comando si se necesita recalibrar durante una prueba.
+La opción **3. Calibración al encender → Habilitar recalibración por consola
+(t + Enter)** está deshabilitada por defecto. Si se activa y se recompila el
+Master, permite repetir la referencia desde un terminal serial. Debe hacerse
+detenido y nivelado; no depende de activar la impresión completa del monitor.
 
 ## 6. Tareas y concurrencia
 
@@ -234,6 +274,7 @@ El tare no corrige el sensor físicamente; solo resta el promedio inicial. La fu
 | `rollover_sensor` | 5 | 8192 | Recibe sensores, calcula telemetría y registra datos. |
 | `rollover_gui` | 2 | 4096 | Obtiene GPS y actualiza la pantalla. |
 | `network_init` | 2 | 4096 | Inicia el cliente auxiliar después de ESP-NOW. |
+| `master_serial` | 1 | 8192 | Solo con impresión completa habilitada: escribe las copias encoladas de los datos. |
 
 La telemetría compartida (`s_telemetry`, IMU frontal y datos traseros) se protege con `s_data_mutex`. Si se añade una lectura o escritura a esas variables desde otra tarea, usar el mismo mutex. LVGL tiene además su propio bloqueo interno en el módulo de pantalla.
 
@@ -266,21 +307,31 @@ Para cambiar opciones de ESP-IDF:
 idf.py menuconfig
 ```
 
-El archivo [`sdkconfig`](sdkconfig) es generado por ESP-IDF; preferir `menuconfig` en vez de editarlo a mano.
+ESP-IDF genera `sdkconfig` a partir de [`sdkconfig.defaults`](sdkconfig.defaults)
+y del perfil S3. Usar `menuconfig` para los ajustes; revisar valores antiguos
+si ya existía un `sdkconfig` de otra placa.
 
 ## 8. Cómo modificar el sistema
 
+La impresión se activa/desactiva en **Cistable: hardware y comunicación →
+6. Monitor serial del Master → Imprimir datos completos del Master**. Está
+activada por defecto y tiene su propio periodo de diagnóstico/LTR. Los datos
+se copian a una cola limitada sin esperar escrituras desde la tarea de sensores.
+Los mensajes de servicio/error permanecen disponibles al desactivarla.
+El [script del monitor](../../tools/capturar_monitor_master.py) muestra y guarda
+todo lo recibido; las [instrucciones](../../tools/analisis_microsd/README.md)
+explican conexión, Ctrl+C y los archivos de salida.
+
 ### Cambiar un pin
 
-1. Para SPI compartido, editar [`main/board_spi_pins.h`](main/board_spi_pins.h).
-2. Para la IMU frontal, editar [`main/modules/imu/imu_module.cpp`](main/modules/imu/imu_module.cpp).
-3. Para GPS, editar [`main/modules/gps/driver/gps_config.h`](main/modules/gps/driver/gps_config.h).
-4. Para LCD o botón, editar [`main/modules/display/display_port.c`](main/modules/display/display_port.c) o [`main/modules/display/interface.c`](main/modules/display/interface.c).
-5. Revisar conflictos de GPIO y hacer `fullclean` antes de volver a compilar.
+Editar **menuconfig → Cistable: hardware y comunicación → 1. Pines y cableado**,
+comprobar el cableado y recompilar. Las macros internas `NODE_*` toman esos
+valores; no editar los drivers. No asignar pines de memoria interna o de la consola.
 
 ### Cambiar un umbral o constante física
 
-Editar las constantes al principio de [`main/main.c`](main/main.c), documentar la unidad y confirmar el efecto en los logs `[DATA] IMU_A`. No cambiar un umbral de seguridad basándose solo en la pantalla: validar también el LTR firmado, el LTR predicho y la calidad de los sensores.
+Usar **menuconfig → Cisterna LTR** para vehículo, tanque, sensibilidad y filtros.
+Confirmar el efecto en los logs `[DATA] IMU_A`. No cambiar un umbral de seguridad basándose solo en la pantalla: validar también el LTR firmado, el LTR predicho y la calidad de los sensores.
 
 ### Cambiar la interfaz
 
@@ -301,11 +352,11 @@ Editar las constantes al principio de [`main/main.c`](main/main.c), documentar l
 
 | Síntoma | Revisar |
 |---|---|
-| `IMU no disponible` | Pines 5/6/7/4/15/16, PS0/PS1, alimentación y conflicto de SPI3. |
+| `IMU no disponible` | GPIO de IMU en menuconfig, PS0/PS1, alimentación y conflicto de SPI3. |
 | `ESP-NOW no disponible` o `SIN_RX` | Canal 1, alimentación del esclavo, tamaño de `TankPayload` y MAC/paquetes recibidos. |
-| `GPS SIN_FIX_UTIL` | GPIO18, 9600 baudios, antena, satélites, HDOP y antigüedad de la muestra. |
+| `GPS SIN_FIX_UTIL` | `NODE_GPS_RX`, 9600 baudios, antena, satélites, HDOP y antigüedad de la muestra. |
 | Pantalla apagada | SPI2, CS/DC/RST, alimentación y dependencia ST7796S. |
-| El nivel no cambia | Confirmar que `WATER_LEVEL_OVERRIDE` sea `-1`. |
+| El nivel no cambia | El perfil actual supone 100%; para medir cambiar el modo de agua en ambos nodos. |
 | Tare incorrecto | Mantener el vehículo quieto durante el arranque y comprobar los mensajes de finalización. |
 
 ## 10. Dependencias y notas de mantenimiento

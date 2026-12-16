@@ -1,14 +1,18 @@
-# Modelo A provisional — entrega modular
+# Antecedente: Modelo A provisional
+
+Este documento conserva un estudio separado del firmware actual de Prueba-Final.
+Sus rutas, comandos y resultados corresponden al antecedente descrito; no son
+instrucciones de compilación ni parámetros predeterminados de MasterEsp o SlaveEsp.
+La configuración activa está en los README de
+[Master](../firmware/MasterEsp/README.md) y [Slave](../firmware/SlaveEsp/README.md).
 
 No es un modelo validado de alerta de volcadura. No produce estado verde ni
-umbrales de riesgo. No se modificaron pantalla, drivers, paquetes ESP-NOW,
-pines, particiones ni firmware funcional. No hubo commit, push, merge ni flasheo.
+umbrales de riesgo.
 
 ## Fuentes verificadas (referencias locales de lectura)
 
-Se creó `Jesus/modelo-a-ltr` desde la rama **local** `Jesus/pantalla-espnow`.
-Se conservaron los cambios preexistentes de pantalla. No se hizo fetch;
-la inspección corresponde a estos snapshots, no se afirma actualidad remota:
+Las referencias de la tabla identifican los snapshots utilizados en ese estudio;
+no describen el estado actual de sus ramas ni la implementación de Prueba-Final:
 
 | Fuente | Referencia y archivo |
 |---|---|
@@ -19,8 +23,6 @@ la inspección corresponde a estos snapshots, no se afirma actualidad remota:
 | Prueba de dos IMU I2C | misma referencia, `firmware/esp32-trasero/TEST esp cisterna en C/main/main.c` |
 | Semántica de reportes | misma referencia, `firmware/esp32-trasero/ESP-CISTERNA/components/esp32_BNO08x/include/report/BNO08xRptLinearAcceleration.hpp` y `source/report/BNO08xRptRVGeneric.cpp` |
 
-Los nombres locales disponibles son referencias `origin/Twig` y
-`origin/Pruebas-Gael`; no se crearon ni editaron ramas de compañeros.
 El árbol `firmware/base` contiene un ejemplo LTR, no un driver de agua.
 Su CMake registra solamente `main.c`; usa FreeRTOS y logs de ESP-IDF.
 
@@ -149,8 +151,10 @@ para la fórmula provisional. Batalla medida 3.92 frente a 5.30 m de placa.
 No se usa ancho ambiguo 1.05 m. Separaciones 2.01/1.81 aún sin referencia
 confirmada; no son automáticamente vías efectivas. Modificaciones sin confirmar.
 
-Capacidad reportada 1200–1500 gal sin nominal exacto. Para simulación se
-asume galón US (3.785411784 L). 1300 gal es un volumen inicial, nunca 100%.
+La cifra de capacidad indicada es 1200–1500, con unidad y volumen útil todavía
+por confirmar. Este estudio utilizó **como hipótesis de simulación** el galón US
+(3.785411784 L); no confirma las unidades de la cisterna. Su escenario de
+1300 gal US es un volumen inicial hipotético, nunca una medición ni 100% del tanque.
 Agua 1000 kg/m³ y g=9.81 m/s². Diésel 209 L a 0.832 kg/L -> 173.888 kg,
 sin añadirlo dos veces si alguna masa medida ya lo incluye. GVWR 15876 kg
 es capacidad original de placa, no masa vacía ni garantía del vehículo modificado.
@@ -221,21 +225,6 @@ No se realizaron pruebas de hardware.
 
 Compilación ejecutada: **ESP-IDF 6.1, target esp32, exit 0**, imagen
 `pruebas/modelo-a/esp-idf/build/modelo_a_experimental.bin`, 0x25260 bytes;
-85% de partición de aplicación libre. El primer intento restringido falló
-con WinError 5 al crear subproceso; el reintento autorizado terminó.
-El SDK emitió avisos de Kconfig, dependencias internas WiFi y generación de
-gdbinit (ESP_ROM_ELF_DIR no definido); no impidieron generar ELF/binario.
-Esto verifica compilación, no ejecución ni hardware S3.
-
-Estado final: rama `Jesus/modelo-a-ltr`, mismo HEAD/base local
-`39b9c5a38a8a57d2e2fc2defdbbd520ace015bc2`. Cambios nuevos sin stage:
-este documento, `firmware/componentes/modelo_a/` y `pruebas/modelo-a/`.
-Permanecen los cuatro archivos modificados preexistentes en
-`pruebas/02-Dispositivos/Pantalla/Pantalla_Interfaz/main/`:
-`CMakeLists.txt`, `main.c`, `interfaz/interfaz.c`, `interfaz/interfaz.h`,
-y el directorio no rastreado `interfaz/recursos/`. `git diff --check`
-señala whitespace preexistente en `interfaz/interfaz.c:237`, dejado intacto;
-no se encontró whitespace final en los archivos nuevos.
-
-Mensaje de commit propuesto (sin ejecutarlo):
-`feat(modelo-a): add provisional geometry, two-IMU contracts and validity states`
+85% de partición de aplicación libre. Es un resultado histórico del ejemplo:
+verifica compilación para su objetivo, no ejecución ni hardware S3. La compilación
+activa de Prueba-Final usa ESP-IDF 5.5.2 y objetivo ESP32-S3 en ambos nodos.

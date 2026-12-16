@@ -1,0 +1,6 @@
+
+config CISTABLE_NODE_SLAVE
+    bool
+    default y
+
+rsource "../../shared/Kconfig.node"
