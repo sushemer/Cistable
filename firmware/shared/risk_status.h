@@ -14,7 +14,9 @@ static inline uint8_t risk_status_evaluate(bool calibration_ready, bool have_imu
         !isfinite(dynamic_ltr) || !isfinite(predicted_ltr)) return MASTER_RISK_UNKNOWN;
     const float critical = isfinite(critical_threshold) && critical_threshold > 0.0f ?
                            critical_threshold : CISTERNA_LTR_CRITICAL;
-    const float magnitude = fmaxf(fabsf(ltr), fabsf(predicted_ltr));
+    /* Usar la mayor magnitud del LTR estático, dinámico y previsto. */
+    const float magnitude = fmaxf(fmaxf(fabsf(ltr), fabsf(dynamic_ltr)),
+                                  fabsf(predicted_ltr));
     if (magnitude >= critical) return MASTER_RISK_RED;
     if (warning || magnitude >= CISTERNA_LTR_WARNING) return MASTER_RISK_YELLOW;
     return complete_inputs ? MASTER_RISK_GREEN : MASTER_RISK_UNKNOWN;

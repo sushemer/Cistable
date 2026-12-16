@@ -16,6 +16,7 @@ sdkconfig.old
 
 # Datos temporales y archivos de IDE
 *.log
+capturas/
 .vscode/
 .idea/
 Thumbs.db

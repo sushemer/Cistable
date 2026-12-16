@@ -1,4 +1,7 @@
-# Análisis de microSD y captura serial del Master
+# Análisis opcional de microSD
+
+La microSD está deshabilitada por defecto. Para el registro actual, seguir
+las [instrucciones del monitor serial](../analisis_serial/README.md).
 
 La microSD guarda **un CSV por sesión**, dentro de una carpeta como `S000001`.
 Empieza como `REGISTRO.CSV`. Al llegar la primera fecha GPS válida, conserva
@@ -74,44 +77,3 @@ aviso. No se garantiza recuperar una SD dañada ni una pérdida de alimentación
 El conjunto de fixes/tramos del informe se decide al importar. Si modifica los
 CSV o sus estados de calidad, vuelva a generar el análisis; editar una celda
 en Excel no vuelve a ejecutar el filtro que selecciona los fixes y separa los tramos.
-
-## Capturar el monitor serial del Master
-
-En MasterEsp, abrir `idf.py menuconfig` → **Cistable: hardware y comunicación →
-6. Monitor serial del Master**. **Imprimir datos completos del Master** permite
-Sí/No; está activado por defecto. Guardar, compilar y cargar para aplicarlo.
-El periodo de diagnóstico/LTR es configurable; la recepción trasera se imprime
-por paquete y la calibración una vez por segundo. Desactivado conserva los
-mensajes de servicio y error. No cambia el cálculo ni el enlace con el Slave.
-
-Desde la raíz del repositorio, cerrar primero `idf.py monitor` para liberar el COM:
-
-```powershell
-python .\tools\capturar_monitor_master.py --puerto COM7 --salida H:\captura-master.log
-```
-
-El script actúa como monitor: muestra y guarda todo lo recibido, incluidos
-avisos normales y las líneas `@MASTER` con IMU frontal/trasera, GPS, velocidad,
-LTR, agua, resultados, estados de validez y referencias. `null` indica un valor
-no disponible/no finito. Los ángulos están en grados, aceleración en m/s²,
-giro en rad/s y velocidad en km/h. Las marcas `_us` son microsegundos y los
-relojes de Master/Slave son independientes. No se imprimen todos los reportes
-internos del BNO08x ni cada byte NMEA.
-
-Terminar con **Ctrl+C** cierra el puerto y guarda lo recibido. Para desactivar
-la impresión del firmware usar la opción No de menuconfig y volver a cargarlo;
-Ctrl+C solo termina la captura de la laptop.
-
-Requiere `pyserial`, incluido en Python de ESP-IDF. En otro Python:
-
-```powershell
-python -m pip install pyserial
-```
-
-Usar preferentemente USB nativo S3. Si usa consola UART, `--baudios` debe
-coincidir con esa consola; 115200 puede ser insuficiente para la impresión
-completa. No cambiar la UART del GPS. Las líneas de tipo `monitor` muestran
-`dropped` y `errors`: una consola lenta puede causar descartes de cola.
-El script conserva bytes y no sobrescribe un archivo existente. Esta captura
-es independiente del conversor del CSV de microSD; no genera un informe
-ni modifica los datos recibidos.

@@ -465,8 +465,9 @@ menu "Cistable: hardware y comunicación"
         depends on CISTABLE_NODE_SLAVE
     config CISTABLE_SD_ENABLED
         bool "Registrar en microSD"
-        default y
+        default n
         help
+            Deshabilitado por defecto: el registro actual se captura por monitor serial.
             Desactivado: no se inicia el registrador ni se requieren sus pines.
             Una tarjeta ausente o con errores sigue sin bloquear sensores ni radio.
             Al habilitar aparecen sus GPIO en Pines y cableado. Revisarlos al
@@ -515,7 +516,29 @@ menu "Cistable: hardware y comunicación"
             default 100
             help
                 No cambia el cálculo. La recepción trasera se imprime por paquete
-                y la calibración una vez por segundo. Para salida completa preferir
-                USB nativo S3; 115200 baudios puede resultar insuficiente.
+                y la calibración una vez por segundo. Con todo activado se generan
+                unos 29 KB/s: la consola debe estar a 921600 baudios (sdkconfig.defaults);
+                115200 baudios no alcanza.
+        config CISTABLE_MASTER_SERIAL_DIAGNOSTIC
+            bool "Imprimir diagnóstico: IMU frontal, GPS, agua, LTR y riesgo"
+            depends on CISTABLE_MASTER_SERIAL_ENABLED
+            default y
+            help
+                Líneas @MASTER de tipo diagnostico, con el periodo configurado arriba.
+                Sin ellas el Excel no tiene LTR, velocidad ni recorrido GPS.
+        config CISTABLE_MASTER_SERIAL_REAR
+            bool "Imprimir cada paquete recibido de la IMU trasera (Slave)"
+            depends on CISTABLE_MASTER_SERIAL_ENABLED
+            default y
+            help
+                Líneas @MASTER de tipo imu_trasera. Es la salida más frecuente:
+                desactivarla reduce el tráfico serial si solo interesa el resultado.
+        config CISTABLE_MASTER_SERIAL_CALIBRATION
+            bool "Imprimir estado de calibración (una vez por segundo)"
+            depends on CISTABLE_MASTER_SERIAL_ENABLED
+            default y
+            help
+                Líneas @MASTER de tipo calibracion: etapa, muestras y referencias
+                de ambas IMU.
     endmenu
 endmenu

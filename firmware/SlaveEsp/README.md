@@ -1,7 +1,9 @@
-# SlaveEsp: ESP32-S3 trasero con microSD
+# SlaveEsp: ESP32-S3 trasero
 
 Firmware ESP-IDF 5.5.2. Lee BNO08x por SPI2, envía muestras al Master por
-ESP-NOW y registra componentes y resultados en microSD por SPI3 sin esperar GPS.
+ESP-NOW. El registro en microSD por SPI3 es opcional y está deshabilitado
+por defecto. El flujo actual usa el [monitor serial](../../tools/analisis_serial/README.md)
+del frontal o de un nodo que imprima el mismo diagnóstico.
 El pinout está pendiente. Ambos nodos tienen objetivo `esp32s3` y perfil N16R8:
 16 MB flash y 8 MB PSRAM octal; confirmar el módulo recibido antes de cargarlo.
 
@@ -47,7 +49,9 @@ registro, reloj y cola SD en **5. Registro microSD**. Con SD apagada no se exige
 sus pines. Al reactivarla, revisar el cableado; los GPIO omitidos usan los
 valores predeterminados publicados.
 
-## Registro individual
+## Registro opcional en microSD
+
+Solo se utiliza al activar **5. Registro microSD → Registrar en microSD**.
 
 Cada montaje crea una carpeta nueva `S000001`, `S000002`, etc., con un único
 CSV. Empieza como `REGISTRO.CSV`; con la primera fecha GPS válida se renombra

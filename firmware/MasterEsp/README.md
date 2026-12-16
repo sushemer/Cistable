@@ -315,12 +315,13 @@ si ya existía un `sdkconfig` de otra placa.
 
 La impresión se activa/desactiva en **Cistable: hardware y comunicación →
 6. Monitor serial del Master → Imprimir datos completos del Master**. Está
-activada por defecto y tiene su propio periodo de diagnóstico/LTR. Los datos
-se copian a una cola limitada sin esperar escrituras desde la tarea de sensores.
-Los mensajes de servicio/error permanecen disponibles al desactivarla.
-El [script del monitor](../../tools/capturar_monitor_master.py) muestra y guarda
-todo lo recibido; las [instrucciones](../../tools/analisis_microsd/README.md)
-explican conexión, Ctrl+C y los archivos de salida.
+activada por defecto y tiene su propio periodo de diagnóstico/LTR. En el mismo
+menú se elige qué líneas imprimir: diagnóstico, cada paquete de la IMU trasera
+y calibración. Los datos se copian a una cola limitada sin esperar escrituras
+desde la tarea de sensores. Los mensajes de servicio/error permanecen
+disponibles al desactivarla. El [script de captura](../../tools/capturar_monitor_serial.py)
+guarda el monitor en `.log` y CSV, y las [instrucciones](../../tools/analisis_serial/README.md)
+explican la captura y la conversión a Excel.
 
 ### Cambiar un pin
 
