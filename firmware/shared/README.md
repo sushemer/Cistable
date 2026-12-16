@@ -39,8 +39,8 @@ calibración pendiente o entradas incompletas; no se interpreta como verde.
 
 [`startup_calibration.h`](startup_calibration.h) implementa la ventana estable
 de tres segundos por defecto, ajustable en menuconfig; [`risk_status.h`](risk_status.h), la política común a pantalla
-y CSV; [`recording_session.cpp`](recording_session.cpp), los archivos por
-componente. La fecha GPS no condiciona el guardado. Véase la
+y CSV; [`recording_session.cpp`](recording_session.cpp), el CSV único por
+sesión con filas identificadas por componente. La fecha GPS no condiciona el guardado. Véase la
 [documentación del Slave](../SlaveEsp/README.md).
 
 ## Muestra de sensores ESP-NOW

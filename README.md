@@ -40,7 +40,7 @@ actuales se documentan en los README de cada proyecto.
 | [`hardware/`](hardware/) | Diagramas y conexiones de los nodos. |
 | [`docs/`](docs/) | Arquitectura, protocolos, decisiones y guía de trabajo. |
 | [`configuracion-local/`](configuracion-local/) | Orientación sobre ajustes locales; no guardar secretos en Git. |
-| [`tools/`](tools/) | Captura del monitor serial y conversión de registros a Excel/recorrido. |
+| [`tools/`](tools/) | Captura del monitor serial y conversión a Excel con resumen: ver [`tools/analisis_serial/README.md`](tools/analisis_serial/README.md). |
 
 ## Compilación
 
