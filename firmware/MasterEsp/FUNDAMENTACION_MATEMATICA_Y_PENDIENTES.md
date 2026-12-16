@@ -43,7 +43,9 @@ el respaldo prioriza el LTR frontal válido; si no existe, utiliza el trasero.
 Un estado con datos esenciales incompletos no se presenta como seguro.
 
 Los umbrales siguen siendo 0,35 para advertencia lateral, 0,45 longitudinal y
-0,80 crítico. La clasificación es un índice del modelo, no una probabilidad
+0,80 crítico. La alerta lateral utiliza la mayor magnitud entre el LTR
+estático, dinámico y previsto, con el mismo estado en pantalla y registros.
+La clasificación es un índice del modelo, no una probabilidad
 medida de volcadura. Durante el tare o sin suficientes entradas se indica
 calibración/datos parciales. Las entradas esenciales incompletas o un cálculo
 degradado impiden verde. El agua al 100% supuesto es el modo actual aceptado;
