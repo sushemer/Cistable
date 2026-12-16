@@ -95,6 +95,7 @@ bool master_serial_format(const master_serial_record_t *r,char *text,size_t capa
 }
 
 #ifdef ESP_PLATFORM
+#include "node_runtime_config.h"
 #include "esp_err.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -131,9 +132,19 @@ int master_serial_start(void)
     return ESP_OK;
 }
 bool master_serial_ready(void){return serial_queue!=NULL;}
+/* Selección de menuconfig: cada tipo de línea @MASTER se puede omitir. */
+static bool kind_enabled(unsigned kind)
+{
+    switch(kind){
+    case MASTER_SERIAL_DIAGNOSTIC:return CONFIG_CISTABLE_MASTER_SERIAL_DIAGNOSTIC;
+    case MASTER_SERIAL_REAR:case MASTER_SERIAL_LEGACY:return CONFIG_CISTABLE_MASTER_SERIAL_REAR;
+    case MASTER_SERIAL_CALIBRATION:return CONFIG_CISTABLE_MASTER_SERIAL_CALIBRATION;
+    default:return true;
+    }
+}
 void master_serial_submit(unsigned kind,int64_t now,const void *data,size_t length)
 {
-    if(!serial_queue)return;
+    if(!serial_queue||!kind_enabled(kind))return;
     master_serial_record_t record={0};
     if(!data||length>sizeof(record.data)||now<0){__atomic_add_fetch(&serial_errors,1U,__ATOMIC_RELAXED);return;}
     record.kind=(uint8_t)kind;record.received_us=now;record.length=(uint16_t)length;memcpy(record.data,data,length);
