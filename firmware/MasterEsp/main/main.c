@@ -30,12 +30,15 @@
 #define WATER_TANK_WIDTH_CM 220.0f
 #define WATER_TANK_HEIGHT_CM 124.0f
 #define WATER_SENSOR_FULL_SCALE 120.0f
-#define WATER_LEVEL_OVERRIDE 65
-#if WATER_LEVEL_OVERRIDE < -1 || WATER_LEVEL_OVERRIDE > 120
-#error "WATER_LEVEL_OVERRIDE must be -1 (slave reading) or a value from 0 to 120"
-#endif
+/* ELLIPTICAL_PHASE_A: configured volume, NOT a water sensor reading.
+ * Dry mass below is an experimental assumption, not a verified vehicle mass.
+ * Bench display option is NOT for driver safety or road deployment. */
+#define ASSUMED_WATER_FILL_PERCENT 90.000000f
+#define EXPERIMENTAL_EMPTY_MASS_KG 5443.000000f
+#define ELLIPTICAL_BENCH_ALERTS 0
+
 #define PENDULUM_MIN_WATER_PERCENT 10.0f
-#define PENDULUM_MAX_WATER_PERCENT 75.0f
+#define PENDULUM_MAX_WATER_PERCENT 95.0f
 #define PENDULUM_LENGTH_M 0.50f
 #define PENDULUM_LONG_LENGTH_M 1.00f
 #define PENDULUM_DAMPING 0.60f
@@ -258,20 +261,20 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
     if (remote_ok) { roll += rear_roll; ay += rear_ay; ++count; }
     if (count > 0) { roll /= (float)count; ay /= (float)count; }
 
-    const bool use_water_override = WATER_LEVEL_OVERRIDE >= 0;
-    const bool slave_water_ok = rear_online &&
-        (s_rear_data.sensor_status_flags & STATUS_RS485_OK) &&
-        isfinite(s_rear_data.water_level);
-    const bool water_ok = use_water_override || slave_water_ok;
-    const float sensor_level = use_water_override ?
-        (float)WATER_LEVEL_OVERRIDE :
-        (slave_water_ok ?
-            clampf_local(s_rear_data.water_level, 0.0f, WATER_SENSOR_FULL_SCALE) : 0.0f);
-    const float level = WATER_TANK_HEIGHT_CM * sensor_level / WATER_SENSOR_FULL_SCALE;
+    /* Configured volumetric fill. No RS485 water reading required.
+     * level is an equivalent height for legacy telemetry only. */
+    const bool water_ok = true;
     const float tank_capacity_liters = water_liters(WATER_TANK_HEIGHT_CM);
-    const float water_volume_liters = water_liters(level);
-    const float water_percent = tank_capacity_liters > 0.0f ?
-        100.0f * water_volume_liters / tank_capacity_liters : 0.0f;
+    const float water_percent = ASSUMED_WATER_FILL_PERCENT;
+    const float water_volume_liters = tank_capacity_liters * water_percent / 100.0f;
+    float level_lo = 0.0f, level_hi = WATER_TANK_HEIGHT_CM;
+    for (int i = 0; i < 24; ++i) {
+        const float mid = 0.5f * (level_lo + level_hi);
+        if (water_liters(mid) < water_volume_liters) level_lo = mid;
+        else level_hi = mid;
+    }
+    const float level = water_percent >= 100.0f ? WATER_TANK_HEIGHT_CM :
+        0.5f * (level_lo + level_hi);
     const float cg_height = CG_HEIGHT_EMPTY_M +
         (CG_HEIGHT_FULL_M - CG_HEIGHT_EMPTY_M) * water_percent / 100.0f;
 
@@ -308,18 +311,27 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
 
     const bool pendulum_active = water_ok &&
         water_percent >= PENDULUM_MIN_WATER_PERCENT &&
-        water_percent < PENDULUM_MAX_WATER_PERCENT;
+        water_percent <= PENDULUM_MAX_WATER_PERCENT;
     if (pendulum_active != s_water_pendulum_active) {
         ESP_LOGI(TAG, "Tank dynamics: %s at %.1f%% fill",
                  pendulum_active ? "PENDULUM" : "SOLID", water_percent);
     }
     float effective_cg_height = cg_height;
-    float slosh_ay = 0.0f;
+    /* No unvalidated dynamic contribution to static risk. */
+    const float slosh_ay = 0.0f; /* Legacy static path, unchanged. */
+    bool elliptical_ltr_valid = false;
+    float elliptical_effective_ay = 0.0f;
+    float elliptical_delta_ay = 0.0f;
+    float circular_effective_ay = 0.0f;
+    bool circular_reference_valid = false;
+    float reference_effective_ay = 0.0f;
+    static pendulum_state_t circular_reference = {0};
     float long_slosh_ax = 0.0f;
     float water_mass_kg = water_volume_liters;
     if (pendulum_active) {
         if (!s_water_pendulum_active) {
             s_water_pendulum_state = (pendulum_state_t){0};
+            circular_reference = (pendulum_state_t){0};
             s_long_pendulum_state = (pendulum_state_t){0};
             s_last_pendulum_step_us = now_us;
         }
@@ -327,39 +339,80 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
             (float)(now_us - s_last_pendulum_step_us) / 1000000.0f : 0.005f;
         dt_s = clampf_local(dt_s, 0.001f, 0.02f);
         s_last_pendulum_step_us = now_us;
-        const pendulum_model_t model = {
-            .mass_kg = water_mass_kg,
-            .pivot_to_cg_m = PENDULUM_LENGTH_M,
-            .gravity_m_s2 = GRAVITY_M_S2,
-            .damping_coefficient = PENDULUM_DAMPING,
-        };
-        const float inertia_about_pivot = water_mass_kg *
-            PENDULUM_LENGTH_M * PENDULUM_LENGTH_M;
-        if (water_mass_kg > 0.0f) {
-            if (!pendulum_simulate_vehicle_step(&model, &s_water_pendulum_state,
-                                                inertia_about_pivot,
-                                                risk_roll * 0.01745329251994329577f,
-                                                base_risk_lateral_accel, dt_s)) {
-                if (!s_pendulum_error_reported) {
-                    ESP_LOGE(TAG, "Pendulum simulation step failed; resetting fluid state");
-                    s_pendulum_error_reported = true;
-                }
-                s_water_pendulum_state = (pendulum_state_t){0};
+        /* Experimental transverse model. The rear packet lacks gyro and
+         * vertical acceleration. Use the rear roll/ay pair with zero roll
+         * rate/acceleration and vertical linear acceleration provisionally.
+         * Compare experimental LTRs; optional bench-only display below. */
+        trammel_params_t trammel={0};
+        const bool trammel_ok=pendulum_compute_trammel_params(
+            water_percent/100.0f, WATER_TANK_WIDTH_CM/200.0f,
+            WATER_TANK_HEIGHT_CM/200.0f, water_mass_kg, &trammel);
+        if (trammel_ok && remote_ok) {
+            const float phi=rear_roll*DEG_TO_RAD;
+            const pendulum_tank_motion_t motion={
+                .roll_rate_rad_s=0.0f,
+                .roll_accel_rad_s2=0.0f,
+                /* Provisional: rear ay is body-frame linear acceleration
+                 * with the model's lateral sign, at the tank origin. */
+                .specific_force_y_m_s2=rear_ay+GRAVITY_M_S2*sinf(phi),
+                .specific_force_z_m_s2=-GRAVITY_M_S2*cosf(phi),
+            };
+            const pendulum_model_t model={
+                .mass_kg=trammel.mp_kg,
+                .pivot_to_cg_m=trammel.bp_m,
+                .gravity_m_s2=GRAVITY_M_S2,
+                .damping_coefficient=2.0f*0.07f*trammel.omega_n_rad_s,
+            };
+            if (!pendulum_simulate_elliptical_step(&model,
+                &s_water_pendulum_state,&trammel,&motion,dt_s)) {
+                s_water_pendulum_state=(pendulum_state_t){0};
+                circular_reference = (pendulum_state_t){0};
+                ESP_LOGW(TAG,"Experimental elliptical step invalid");
             } else {
-                s_pendulum_error_reported = false;
-                float pendulum_bob_accel = 0.0f;
-                if (pendulum_lateral_acceleration(&model, &s_water_pendulum_state,
-                                                  inertia_about_pivot,
-                                                  risk_roll * 0.01745329251994329577f,
-                                                  base_risk_lateral_accel,
-                                                  &pendulum_bob_accel)) {
-                    slosh_ay = pendulum_bob_accel *
-                               (water_mass_kg / VEHICLE_GROSS_MASS_KG);
-                } else if (!s_pendulum_error_reported) {
-                    ESP_LOGE(TAG, "Pendulum slosh acceleration calculation failed");
-                    s_pendulum_error_reported = true;
+                /* Alternative A: acceleration correction, weighted once.
+                 * The paired comparisons use tank-frame specific force;
+                 * no second gravity or roll projection in ltr_calculate.
+                 * This is an approximate LTR, not the component moment model. */
+                const float total_mass = EXPERIMENTAL_EMPTY_MASS_KG + water_mass_kg;
+                const float fraction = trammel.mp_kg / total_mass;
+                reference_effective_ay = motion.specific_force_y_m_s2;
+                elliptical_delta_ay = fraction *
+                    s_water_pendulum_state.acceleration_y_bob_m_s2;
+                elliptical_effective_ay = reference_effective_ay + elliptical_delta_ay;
+                elliptical_ltr_valid = isfinite(elliptical_effective_ay) &&
+                    isfinite(fraction) && fraction >= 0.0f && fraction <= 1.0f;
+                /* Circular comparison uses same forcing, moving mass, damping
+                 * and vertical semiaxis as radius. Not the exact old firmware. */
+                pendulum_model_t circular_model = model;
+                circular_model.gravity_m_s2 = -motion.specific_force_z_m_s2;
+                const float inertia = model.mass_kg * trammel.bp_m * trammel.bp_m;
+                float circular_ay = 0.0f;
+                circular_reference_valid = pendulum_simulate_vehicle_step(
+                    &circular_model, &circular_reference, inertia, 0.0f,
+                    reference_effective_ay, dt_s) && pendulum_lateral_acceleration(
+                    &circular_model, &circular_reference, inertia, 0.0f,
+                    reference_effective_ay, &circular_ay);
+                circular_effective_ay = reference_effective_ay + fraction * circular_ay;
+                circular_reference_valid = circular_reference_valid && isfinite(circular_effective_ay);
+                if (!circular_reference_valid) circular_reference = (pendulum_state_t){0};
+                static int64_t last_elliptical_log_us;
+                if (now_us-last_elliptical_log_us>=500000LL) {
+                    ESP_LOGI(TAG,"ELLIPTICAL EXP theta=%.4f omega=%.4f alpha=%.4f y=%.4f z=%.4f ay=%.4f az=%.4f",
+                        s_water_pendulum_state.angle_rad,
+                        s_water_pendulum_state.angular_rate_rad_s,
+                        s_water_pendulum_state.angular_acceleration_rad_s2,
+                        s_water_pendulum_state.position_y_m,
+                        s_water_pendulum_state.position_z_m,
+                        s_water_pendulum_state.acceleration_y_bob_m_s2,
+                        s_water_pendulum_state.acceleration_z_bob_m_s2);
+                    last_elliptical_log_us=now_us;
                 }
             }
+        } else {
+            s_water_pendulum_state=(pendulum_state_t){0};
+            circular_reference=(pendulum_state_t){0};
+        }
+        if (water_mass_kg > 0.0f && water_percent < 75.0f) {
             const pendulum_model_t long_model = {
                 .mass_kg = water_mass_kg,
                 .pivot_to_cg_m = PENDULUM_LONG_LENGTH_M,
@@ -390,11 +443,11 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
                     s_pendulum_error_reported = true;
                 }
             }
-            effective_cg_height += water_percent / 100.0f * PENDULUM_LENGTH_M *
-                                   fabsf(sinf(s_water_pendulum_state.angle_rad));
+            /* Static CG estimate retained until measured mass geometry is available. */
         }
     } else {
         s_water_pendulum_state = (pendulum_state_t){0};
+        circular_reference = (pendulum_state_t){0};
         s_long_pendulum_state = (pendulum_state_t){0};
         s_last_pendulum_step_us = now_us;
     }
@@ -425,6 +478,39 @@ static void calculate_telemetry(int64_t now_us, float speed_kmh, bool speed_vali
             ltr = s_imu2_ltr.value;
         }
     }
+
+    /* Shadow comparison: same CG, track and effective acceleration convention.
+     * roll=0 because gravity/tilt is already included in specific force. */
+    ltr_result_t ellipse_ltr = {0}, circle_ltr = {0}, reference_ltr = {0};
+    if (elliptical_ltr_valid) {
+        elliptical_ltr_valid = ltr_calculate(&ltr_config, 0.0f,
+            elliptical_effective_ay, &ellipse_ltr);
+    }
+    if (circular_reference_valid) {
+        circular_reference_valid = ltr_calculate(&ltr_config, 0.0f,
+            circular_effective_ay, &circle_ltr);
+    }
+    const bool reference_valid = elliptical_ltr_valid &&
+        ltr_calculate(&ltr_config, 0.0f, reference_effective_ay, &reference_ltr);
+    static int64_t last_ltr_comparison_us;
+    if (now_us - last_ltr_comparison_us >= 500000LL) {
+        ESP_LOGI(TAG, "LTR EXP fill_assumed=%.1f dry_mass_assumed=%.1f active=%d valid=%d legacy=%.4f reference=%.4f circular=%.4f elliptical=%.4f delta_ay=%.4f test_warn=%d test_critical=%d",
+            water_percent, EXPERIMENTAL_EMPTY_MASS_KG, (int)pendulum_active,
+            (int)elliptical_ltr_valid, ltr,
+            reference_valid ? reference_ltr.raw_value : NAN,
+            circular_reference_valid ? circle_ltr.raw_value : NAN,
+            elliptical_ltr_valid ? ellipse_ltr.raw_value : NAN,
+            elliptical_ltr_valid ? elliptical_delta_ay : NAN,
+            (int)(elliptical_ltr_valid && fabsf(ellipse_ltr.raw_value) >= STATIC_RISK_LTR_THRESHOLD),
+            (int)(elliptical_ltr_valid && fabsf(ellipse_ltr.raw_value) >= CRITICAL_LTR_THRESHOLD));
+        last_ltr_comparison_us = now_us;
+    }
+    /* Explicit bench-only option: preserve any higher legacy magnitude.
+     * Invalid experimental data never replaces the legacy result. */
+#if ELLIPTICAL_BENCH_ALERTS
+    if (elliptical_ltr_valid && fabsf(ellipse_ltr.value) > fabsf(ltr))
+        ltr = ellipse_ltr.value;
+#endif
 
     float max_safe_ay_warn = 0.0f;
     float max_safe_ay_flip = 0.0f;

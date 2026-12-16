@@ -12,5 +12,5 @@ idf_component_register(
          "modules/sd_logger/sd_logger.c"
     INCLUDE_DIRS "." "modules/gps" "modules/gps/driver" "modules/display"
                  "modules/ltr" "modules/pendulum" "modules/sd_logger"
-    REQUIRES field_espnow imu_bno085 esp_timer esp_wifi driver fatfs sdmmc lvgl esp_lcd_st7796
+    REQUIRES field_espnow imu_bno085 esp_timer esp_wifi driver fatfs sdmmc lvgl esp_lcd_st7796 esp_driver_uart
 )
