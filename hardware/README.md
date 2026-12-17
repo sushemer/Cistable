@@ -52,11 +52,11 @@ El cableado nuevo se configura en **menuconfig → Cistable: hardware y comunica
 1. Pines y cableado**, dentro de cada proyecto. Los antiguos `.h` locales ya no
 se incluyen; véanse los README de [Master](../firmware/MasterEsp/)
 y [Slave](../firmware/SlaveEsp/).
-MasterEsp tiene objetivo ESP32-S3. El `sdkconfig` actual de SlaveEsp selecciona
-ESP32 clásico (`esp32`). Las asignaciones de Slave se pueden editar en
-menuconfig; el firmware no inicia los periféricos hasta confirmar el pinout
-válido. Verifica los GPIO contra la placa instalada antes de habilitar esa
-confirmación.
+MasterEsp y SlaveEsp tienen objetivo ESP32-S3 (`esp32s3`). SlaveEsp usa dos
+buses SPI independientes: SPI2 para BNO08x y SPI3 para microSD. Sus asignaciones
+se pueden editar en menuconfig; el firmware no inicia los periféricos hasta
+confirmar un pinout válido. Verifica los GPIO contra la placa instalada antes
+de habilitar esa confirmación.
 
 | Nodo | Componente | Bus | Señales configurables |
 |---|---|---|---|
@@ -64,9 +64,10 @@ confirmación.
 | Frontal | BNO085 | SPI3 | MOSI, MISO, SCLK, CS, HINT, RESET |
 | Frontal | GPS | UART2, 9600 8N1 por defecto | RX del S3; TX opcional |
 | Frontal | Botón | Entrada con pull-up | Opcional |
-| Trasero | BNO08x | SPI2 | MOSI, MISO, SCLK, CS, HINT, RESET |
-| Trasero | MicroSD | SPI3, 4 MHz por defecto | MOSI, MISO, SCLK, CS; registro configurable |
-| Trasero | Agua real | UART2/RS-485, 9600 8N1 por defecto | TX/RX; GPIO de relé solo si se habilita |
+| Trasero | BNO08x | SPI2, 3 MHz | MOSI 3, MISO 16, SCK 15, CS 10, HINT 11, RST 12 |
+| Trasero | MicroSD | SPI3, 4000 kHz | MISO 41, MOSI 47, SCLK 40, CS 21 |
+| Trasero | Agua real | UART2/RS-485, 9600 8N1 | TX 17, RX 18; Modbus dirección 1, registro `0x0004` |
+| Trasero | Relé del sensor de agua | GPIO | GPIO 4, activo en alto |
 
 El perfil de memoria depende del objetivo y la placa configurados; no asumir
 que ambos nodos comparten el mismo módulo. Los GPIO de flash/PSRAM interna no

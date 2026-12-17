@@ -15,8 +15,8 @@ Los proyectos de producción se desarrollan con **ESP-IDF 5.5.2**:
 
 - [`MasterEsp`](firmware/MasterEsp/): nodo de cabina ESP32-S3; integra
   IMU, GPS, pantalla y recepción ESP-NOW.
-- [`SlaveEsp`](firmware/SlaveEsp/): nodo trasero con objetivo ESP32 clásico
-  (`esp32` en su `sdkconfig` actual), IMU y microSD opcional.
+- [`SlaveEsp`](firmware/SlaveEsp/): nodo trasero ESP32-S3 (`esp32s3`), con IMU
+  y microSD opcional.
   Usa por ahora agua fija al 100% supuesto, sin activar sensor ni relé.
 - [`shared`](firmware/shared/): estructuras compartidas para ESP-NOW y para
   el servicio auxiliar de telemetría UDP.

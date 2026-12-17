@@ -1,8 +1,7 @@
 # Arquitectura del sistema
 
-El sistema tiene dos nodos: **MasterEsp**, en cabina, compilado para ESP32-S3,
-y **SlaveEsp**, en la parte trasera, cuyo `sdkconfig` actual selecciona el
-objetivo ESP32 clásico (`esp32`). El Master recibe su IMU frontal, el GPS y las muestras
+El sistema tiene dos nodos ESP32-S3 (`esp32s3`): **MasterEsp**, en cabina, y
+**SlaveEsp**, en la parte trasera. El Master recibe su IMU frontal, el GPS y las muestras
 traseras; calcula el LTR y actualiza la pantalla. El Slave adquiere su IMU y
 registra los componentes y resultados en microSD.
 
@@ -68,8 +67,8 @@ cabina/cisterna. Algunos detalles pertenecen a propuestas anteriores:
   [`docs/protocolos/`](../protocolos).
 - El cableado de buses también evolucionó: MasterEsp actual usa `SPI2_HOST`
   para pantalla y `SPI3_HOST` para la BNO085; SlaveEsp usa `SPI2_HOST` para su
-  BNO08x y `SPI3_HOST` para microSD. SlaveEsp se compila actualmente para
-  ESP32 clásico; los GPIO predeterminados están en menuconfig y requieren
+  BNO08x y `SPI3_HOST` para microSD. SlaveEsp se compila para ESP32-S3; su
+  pinout de referencia está en el README del nodo y los GPIO requieren
   confirmar el cableado real antes de iniciar periféricos.
 
 ## Responsabilidades vigentes

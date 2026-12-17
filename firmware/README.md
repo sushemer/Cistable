@@ -4,8 +4,8 @@ Esta carpeta agrupa las aplicaciones activas del sistema, desarrolladas con
 **ESP-IDF 5.5.2**:
 
 - [`MasterEsp/`](MasterEsp): nodo de cabina ESP32-S3.
-- [`SlaveEsp/`](SlaveEsp): nodo trasero con objetivo ESP32 clásico
-  (`esp32` en su `sdkconfig` actual), agua configurable y microSD opcional.
+- [`SlaveEsp/`](SlaveEsp): nodo trasero ESP32-S3 (`esp32s3`), agua configurable
+  y microSD opcional.
 - [`shared/`](shared/): estructuras ESP-NOW y protocolo del servicio auxiliar
   de telemetría local por UDP.
 

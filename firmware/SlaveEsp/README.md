@@ -1,30 +1,29 @@
-# SlaveEsp: nodo trasero ESP32
+# SlaveEsp: nodo trasero ESP32-S3
 
-Firmware ESP-IDF 5.5.2. El `sdkconfig` actual selecciona el objetivo ESP32
-clásico (`esp32`). Lee BNO08x por SPI2, envía muestras al Master por
-ESP-NOW. El registro en microSD por SPI3 es opcional y está deshabilitado
+Firmware ESP-IDF 5.5.2 para ESP32-S3 (`esp32s3`). Lee BNO08x por SPI2 y envía
+muestras al Master por ESP-NOW. El registro en microSD por SPI3 es opcional y está deshabilitado
 por defecto. El flujo actual usa el [monitor serial](../../tools/analisis_serial/)
 del frontal o de un nodo que imprima el mismo diagnóstico.
-El mapa siguiente muestra los GPIO predeterminados del firmware; confirma que
-coincidan con el módulo y el cableado instalados antes de activar la opción de
-pinout confirmado en menuconfig.
+El mapa siguiente es el pinout de referencia ESP32-S3. Los GPIO se aplican
+mediante las opciones de menuconfig; confirma que coincidan con el módulo y el
+cableado antes de activar la opción de pinout confirmado.
 
 ## Pines y agua
 
-El menú **Cistable: hardware y comunicación → 1. Pines y cableado** precarga
-los GPIO activos publicados del Slave, distintos de los del Master:
+En **Cistable: hardware y comunicación → 1. Pines y cableado**, configura los
+GPIO del Slave según este pinout de referencia, distinto del Master:
 
-| Señal | GPIO predeterminados del Slave |
+| Componente / señal | Configuración ESP32-S3 |
 |---|---|
-| IMU SPI2 | MOSI 33, MISO 25, SCLK 26, CS 32, HINT 22, RESET 23 |
-| MicroSD SPI3 | MOSI 12, MISO 13, SCLK 14, CS 19 |
-| RS-485 UART2 | TX 17, RX 18 |
-| Relé de agua | GPIO 4 |
+| BNO08x, SPI2 a 3 MHz | MOSI 3, MISO 16, SCK 15, CS 10, HINT 11, RST 12 |
+| microSD, SPI3 a 4000 kHz | MISO 41, MOSI 47, SCLK 40, CS 21 |
+| RS-485, UART2 a 9600 8N1 | TX 17, RX 18 |
+| Modbus RTU del sensor de agua | Dirección 1, registro `0x0004` |
+| Relé del sensor de agua | GPIO 4, activo en alto |
 
-El Slave y el Master no comparten necesariamente el mismo modelo de placa:
-MasterEsp se compila para ESP32-S3; el objetivo activo de este proyecto Slave
-es ESP32 clásico. Los valores anteriores son los GPIO predeterminados de este
-nodo y se pueden ajustar en menuconfig. `CISTABLE_PINOUT_CONFIRMED` debe
+MasterEsp y SlaveEsp tienen como objetivo ESP32-S3. Las asignaciones antiguas
+de ESP32 clásico no corresponden a este pinout. Los GPIO y parámetros de
+periféricos se pueden ajustar en menuconfig. `CISTABLE_PINOUT_CONFIRMED` debe
 habilitarse solo después de comprobar el cableado; de lo contrario el firmware
 no inicia los periféricos.
 
@@ -49,8 +48,8 @@ estabilización, UART y Modbus ahora se ajustan en ese menú; apagado 0 mantiene
 alimentación continua. El modo de banco publica continuamente, sin ciclos de relé.
 SPI, periodos y vigencia de IMU están en **2. IMU, periodos y pantalla**;
 registro, reloj y cola SD en **5. Registro microSD**. Con SD apagada no se exigen
-sus pines. Al reactivarla, revisar el cableado; los GPIO omitidos usan los
-valores predeterminados publicados.
+sus pines. Al reactivarla, configura y verifica también los GPIO de microSD
+indicados en la tabla.
 
 ## Registro opcional en microSD
 
@@ -99,7 +98,8 @@ de la tarjeta en un libro Excel.
 
 ## Compilación y diagnóstico
 
-En esta carpeta, con entorno ESP-IDF:
+En esta carpeta, con entorno ESP-IDF, fija el objetivo de compilación a
+ESP32-S3 antes de configurar y compilar:
 
 ```powershell
 idf.py set-target esp32s3
@@ -109,8 +109,11 @@ idf.py build
 idf.py -p COMx flash monitor
 ```
 
-La partición de aplicación tiene 3 MiB. Un `sdkconfig` antiguo necesita revisión:
-los defaults no sustituyen automáticamente todos sus valores.
+La partición de aplicación tiene 3 MiB. El archivo `sdkconfig.defaults`
+selecciona `esp32s3`. Si el `sdkconfig` generado localmente conserva otro
+objetivo, vuelve a seleccionarlo con `idf.py set-target esp32s3` y revisa las
+opciones de menuconfig antes de compilar; los defaults no sustituyen
+automáticamente todos los valores guardados.
 
 | Síntoma | Revisar |
 |---|---|

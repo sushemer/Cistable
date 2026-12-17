@@ -40,8 +40,9 @@ lectura. Se admite el retorno histórico de 46 bytes para registro limitado.
 Por defecto el canal es 1 y el Slave transmite cada 20 ms; ambos ajustes
 están en menuconfig. Los dos
 firmwares deben conservar el mismo orden, tipos, unidades y empaquetado.
-MasterEsp tiene objetivo ESP32-S3; el `sdkconfig` actual de SlaveEsp selecciona
-ESP32 clásico (`esp32`). Los GPIO de ambos nodos son configurables en menuconfig.
+MasterEsp y SlaveEsp tienen objetivo ESP32-S3 (`esp32s3`). Los GPIO de ambos
+nodos son configurables en menuconfig; el mapa de SlaveEsp está descrito en
+[`firmware/SlaveEsp/`](../../firmware/SlaveEsp/).
 
 ## Telemetría de respuesta: MasterEsp → SlaveEsp
 
