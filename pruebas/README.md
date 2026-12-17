@@ -16,6 +16,9 @@ actualizar documentación.
   colaborativos de IMU.
 - [`Calibracion IMU/`](Calibracion%20IMU/esp32-master): firmware
   experimental de calibración.
+- [`Implementacion de Cistable/README.md`](Implementacion%20de%20Cistable/README.md):
+  tres pruebas de calibración del modelo matemático, con resumen de estados
+  verde, amarillo y rojo.
 
 Los proyectos de esta carpeta son de prueba, salvo que su documentación indique
 explícitamente lo contrario. La línea de producción está en [`../firmware/`](../firmware).
