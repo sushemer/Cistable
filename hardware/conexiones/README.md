@@ -7,9 +7,9 @@ y microSD trasera. El regulador previsto para alimentación es XL4015 a 5 V.
 El dibujo del Slave tampoco incorpora la microSD.
 
 Los GPIO predeterminados de cada nodo y la revisión del cableado S3 están en
-[MasterEsp](../../firmware/MasterEsp/README.md) y
-[SlaveEsp](../../firmware/SlaveEsp/README.md).
-Consultar las [señales configurables](../README.md) y las placas reales antes de
+[MasterEsp](../../firmware/MasterEsp/) y
+[SlaveEsp](../../firmware/SlaveEsp/).
+Consultar las [señales configurables](../) y las placas reales antes de
 actualizar estos esquemas. Se conservan las imágenes como antecedentes.
 
 ## MasterEsp

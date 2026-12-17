@@ -46,16 +46,17 @@ la alimentación del QDY30A, la referencia recomienda revisar primero el cable
 incluido por el fabricante. El calibre final debe validarse con la corriente,
 longitud y condiciones reales del montaje.
 
-## Pines predeterminados y revisión de los dos ESP32-S3
+## Pines predeterminados y objetivos de compilación
 
 El cableado nuevo se configura en **menuconfig → Cistable: hardware y comunicación →
 1. Pines y cableado**, dentro de cada proyecto. Los antiguos `.h` locales ya no
-se incluyen; véanse los README de [Master](../firmware/MasterEsp/README.md)
-y [Slave](../firmware/SlaveEsp/README.md).
-Cada nodo precarga su propio cableado activo de la versión publicada. El del
-Slave corresponde al ESP32 clásico y requiere adaptar los GPIO incompatibles
-con S3. Las propuestas comentadas no se activan automáticamente. La confirmación
-del cableado sigue pendiente; con GPIO inválidos no se activan los periféricos.
+se incluyen; véanse los README de [Master](../firmware/MasterEsp/)
+y [Slave](../firmware/SlaveEsp/).
+MasterEsp tiene objetivo ESP32-S3. El `sdkconfig` actual de SlaveEsp selecciona
+ESP32 clásico (`esp32`). Las asignaciones de Slave se pueden editar en
+menuconfig; el firmware no inicia los periféricos hasta confirmar el pinout
+válido. Verifica los GPIO contra la placa instalada antes de habilitar esa
+confirmación.
 
 | Nodo | Componente | Bus | Señales configurables |
 |---|---|---|---|
@@ -67,12 +68,13 @@ del cableado sigue pendiente; con GPIO inválidos no se activan los periféricos
 | Trasero | MicroSD | SPI3, 4 MHz por defecto | MOSI, MISO, SCLK, CS; registro configurable |
 | Trasero | Agua real | UART2/RS-485, 9600 8N1 por defecto | TX/RX; GPIO de relé solo si se habilita |
 
-Ambos nodos tienen perfil N16R8: revisar que coincida con las placas recibidas.
-Los GPIO de flash/PSRAM interna no están disponibles para periféricos. La
+El perfil de memoria depende del objetivo y la placa configurados; no asumir
+que ambos nodos comparten el mismo módulo. Los GPIO de flash/PSRAM interna no
+están disponibles para periféricos. La
 microSD y la pantalla usan señales SPI del mismo tipo, pero no comparten un
 cableado físico: están en placas distintas y cada una requiere sus señales
-propias. Consultar [MasterEsp](../firmware/MasterEsp/README.md),
-[SlaveEsp](../firmware/SlaveEsp/README.md).
+propias. Consultar [MasterEsp](../firmware/MasterEsp/),
+[SlaveEsp](../firmware/SlaveEsp/).
 
 ## Diagramas y antecedentes
 

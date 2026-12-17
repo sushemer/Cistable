@@ -9,10 +9,10 @@ Para el comportamiento exacto del firmware prevalece la documentación de
   contribuciones.
 - [`modelo-a.md`](modelo-a.md): antecedente de un modelo provisional separado
   del firmware activo; sus hipótesis no son la configuración de Prueba-Final.
-- [`MasterEsp/README.md`](../firmware/MasterEsp/README.md): configuración del Master.
-- [`SlaveEsp/README.md`](../firmware/SlaveEsp/README.md): configuración del Slave.
-- [`tools/analisis_serial/README.md`](../tools/analisis_serial/README.md): captura del monitor serial y Excel.
-- [`tools/analisis_microsd/README.md`](../tools/analisis_microsd/README.md): análisis opcional de la microSD.
+- [`MasterEsp/`](../firmware/MasterEsp/): configuración del Master.
+- [`SlaveEsp/`](../firmware/SlaveEsp/): configuración del Slave.
+- [`tools/analisis_serial/`](../tools/analisis_serial/): captura del monitor serial y Excel.
+- [`tools/analisis_microsd/`](../tools/analisis_microsd/): análisis opcional de la microSD.
 - [`arquitectura/README.md`](arquitectura): arquitectura vigente y
   diagramas conceptuales recuperados de los talleres.
 - [`decisiones/README.md`](decisiones): historial ADR, evidencia,

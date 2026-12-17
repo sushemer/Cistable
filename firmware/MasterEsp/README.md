@@ -123,9 +123,12 @@ se reconoce para observación, pero no completa el nuevo tare trasero.
 Flags definidos en [`main/tank_payload.h`](main/tank_payload.h):
 
 - `STATUS_IMU2_OK` (`0x01`, bit 0): la IMU del Slave está válida.
-- `STATUS_RS485_OK` (`0x02`, bit 1): la última lectura RS-485 es válida.
-- `STATUS_WATER_SIMULATED` (`0x04`, bit 2): el nivel se simuló con
-  `WATER_SENSOR_TEST_MODE`; no representa una lectura física del sensor.
+- `STATUS_RS485_OK` (`0x02`, bit 1): hay un nivel utilizable. En modos de
+  agua fija también se activa; no demuestra una lectura física RS-485.
+- `STATUS_WATER_SIMULATED` (`0x04`, bit 2): el nivel es simulado, por lectura
+  fija de banco o lleno supuesto.
+- `STATUS_WATER_FIXED_FULL` (`0x08`, bit 3): el Slave supone el tanque lleno;
+  el Master utiliza su propia escala completa.
 
 El canal ESP-NOW está fijado a `1` en `main.c` (`ESPNOW_CHANNEL`). El master registra su MAC al arrancar. El tiempo máximo aceptado sin recibir datos del esclavo es de tres segundos (`SENSOR_TIMEOUT_US`).
 
@@ -139,7 +142,7 @@ El Slave guarda archivos separados por componente desde el inicio de la sesión,
 aunque no haya hora GPS. Conserva tiempos relativos y UTC/Tijuana del RMC cuando
 existe. Cada nodo limita el radio a un envío pendiente. Actualizar ambos
 firmwares: el Slave antiguo no acepta el retorno de 250 bytes. Véase la
-[README del Slave](../SlaveEsp/README.md) y
+[README del Slave](../SlaveEsp/) y
 [`diagnostic_payload.h`](../shared/diagnostic_payload.h).
 
 **Regla importante:** si se modifica `TankPayload`, modificar también el emisor y mantener idénticos el orden, tipos, unidades y tamaño de la estructura.
@@ -320,7 +323,7 @@ menú se elige qué líneas imprimir: diagnóstico, cada paquete de la IMU trase
 y calibración. Los datos se copian a una cola limitada sin esperar escrituras
 desde la tarea de sensores. Los mensajes de servicio/error permanecen
 disponibles al desactivarla. El [script de captura](../../tools/capturar_monitor_serial.py)
-guarda el monitor en `.log` y CSV, y las [instrucciones](../../tools/analisis_serial/README.md)
+guarda el monitor en `.log` y CSV, y las [instrucciones](../../tools/analisis_serial/)
 explican la captura y la conversión a Excel.
 
 ### Cambiar un pin

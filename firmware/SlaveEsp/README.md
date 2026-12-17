@@ -1,11 +1,13 @@
-# SlaveEsp: ESP32-S3 trasero
+# SlaveEsp: nodo trasero ESP32
 
-Firmware ESP-IDF 5.5.2. Lee BNO08x por SPI2, envía muestras al Master por
+Firmware ESP-IDF 5.5.2. El `sdkconfig` actual selecciona el objetivo ESP32
+clásico (`esp32`). Lee BNO08x por SPI2, envía muestras al Master por
 ESP-NOW. El registro en microSD por SPI3 es opcional y está deshabilitado
-por defecto. El flujo actual usa el [monitor serial](../../tools/analisis_serial/README.md)
+por defecto. El flujo actual usa el [monitor serial](../../tools/analisis_serial/)
 del frontal o de un nodo que imprima el mismo diagnóstico.
-El pinout está pendiente. Ambos nodos tienen objetivo `esp32s3` y perfil N16R8:
-16 MB flash y 8 MB PSRAM octal; confirmar el módulo recibido antes de cargarlo.
+El mapa siguiente muestra los GPIO predeterminados del firmware; confirma que
+coincidan con el módulo y el cableado instalados antes de activar la opción de
+pinout confirmado en menuconfig.
 
 ## Pines y agua
 
@@ -16,14 +18,15 @@ los GPIO activos publicados del Slave, distintos de los del Master:
 |---|---|
 | IMU SPI2 | MOSI 33, MISO 25, SCLK 26, CS 32, HINT 22, RESET 23 |
 | MicroSD SPI3 | MOSI 12, MISO 13, SCLK 14, CS 19 |
-| RS485 UART2 | TX 17, RX 18 |
-| Relé | GPIO 4 |
+| RS-485 UART2 | TX 17, RX 18 |
+| Relé de agua | GPIO 4 |
 
-Estos valores del Slave corresponden al cableado anterior del ESP32 clásico.
-El perfil de compilación sigue siendo ESP32-S3 N16R8 y su validador rechaza
-GPIO incompatibles con ese perfil, incluidos los reservados por memoria o USB.
-Hay que ajustar los GPIO incompatibles antes de confirmar el cableado S3.
-Los bloques S3 comentados del archivo anterior no se activan automáticamente.
+El Slave y el Master no comparten necesariamente el mismo modelo de placa:
+MasterEsp se compila para ESP32-S3; el objetivo activo de este proyecto Slave
+es ESP32 clásico. Los valores anteriores son los GPIO predeterminados de este
+nodo y se pueden ajustar en menuconfig. `CISTABLE_PINOUT_CONFIRMED` debe
+habilitarse solo después de comprobar el cableado; de lo contrario el firmware
+no inicia los periféricos.
 
 La MAC STA real del Master se configura en **3. Radio y red auxiliar**.
 Los antiguos `slave_pins.h` no se incluyen. La MAC propia se imprime antes
@@ -70,7 +73,7 @@ sincroniza cada segundo y reintenta la SD cada 5 s tras error por defecto. La co
 tiene 128 elementos, ajustables en menuconfig; sus descartes se cuentan por componente. No se formatea la SD
 automáticamente ni se sobrescriben sesiones anteriores.
 
-El [script de análisis](../../tools/analisis_microsd/README.md) reúne los archivos
+El [script de análisis](../../tools/analisis_microsd/) reúne los archivos
 de la tarjeta en un libro Excel.
 
 ## Radio y tareas

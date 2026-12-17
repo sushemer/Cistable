@@ -89,4 +89,4 @@ referencia no se marca como averiada por esa espera. La indicación central
 - [Estados y visibilidad de los símbolos](component_status.h).
 - [Posición, color y mensajes de la interfaz](interface.c).
 - [Recursos gráficos de los cuatro componentes](recursos/component_icons.c).
-- [Documentación general de la pantalla](README.md).
+- [Documentación general de la pantalla](./).

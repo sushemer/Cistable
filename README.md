@@ -15,7 +15,8 @@ Los proyectos de producción se desarrollan con **ESP-IDF 5.5.2**:
 
 - [`MasterEsp`](firmware/MasterEsp/): nodo de cabina ESP32-S3; integra
   IMU, GPS, pantalla y recepción ESP-NOW.
-- [`SlaveEsp`](firmware/SlaveEsp/): nodo trasero ESP32-S3 con IMU y microSD.
+- [`SlaveEsp`](firmware/SlaveEsp/): nodo trasero con objetivo ESP32 clásico
+  (`esp32` en su `sdkconfig` actual), IMU y microSD opcional.
   Usa por ahora agua fija al 100% supuesto, sin activar sensor ni relé.
 - [`shared`](firmware/shared/): estructuras compartidas para ESP-NOW y para
   el servicio auxiliar de telemetría UDP.
@@ -40,7 +41,7 @@ actuales se documentan en los README de cada proyecto.
 | [`hardware/`](hardware/) | Diagramas y conexiones de los nodos. |
 | [`docs/`](docs/) | Arquitectura, protocolos, decisiones y guía de trabajo. |
 | [`configuracion-local/`](configuracion-local/) | Orientación sobre ajustes locales; no guardar secretos en Git. |
-| [`tools/`](tools/) | Captura del monitor serial y conversión a Excel con resumen: ver [`tools/analisis_serial/README.md`](tools/analisis_serial/README.md). |
+| [`tools/`](tools/) | Captura del monitor serial y conversión a Excel con resumen: ver [`tools/analisis_serial/`](tools/analisis_serial/). |
 
 ## Compilación
 
@@ -56,8 +57,8 @@ idf.py build
 
 Ambos nodos tienen el menú **Cistable: hardware y comunicación** para GPIO,
 MAC, periodos, agua/relé y registro; el Master conserva **Cisterna LTR**.
-Las opciones se describen en los README de [Master](firmware/MasterEsp/README.md)
-y [Slave](firmware/SlaveEsp/README.md).
+Las opciones se describen en los README de [Master](firmware/MasterEsp/)
+y [Slave](firmware/SlaveEsp/).
 
 Consulta [`firmware/README.md`](firmware/) y el README de la aplicación
 antes de compilar o conectar hardware. La lógica de riesgo no está certificada

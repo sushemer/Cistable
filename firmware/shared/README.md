@@ -8,7 +8,7 @@ adicional que sigue compilada y está activa por defecto en ambos proyectos.
 [`Kconfig.node`](Kconfig.node) define el menú de hardware y comunicación de ambas
 aplicaciones; [`node_runtime_config.h`](node_runtime_config.h) aporta el mapeo,
 defaults para PC y comprobaciones de rangos/combinaciones. La
-[documentación de ambos nodos](../README.md) explica
+[documentación de ambos nodos](../) explica
 GPIO, MAC, periodos, agua/relé y microSD.
 
 ## Telemetría ESP-NOW del Master
@@ -41,7 +41,7 @@ calibración pendiente o entradas incompletas; no se interpreta como verde.
 de tres segundos por defecto, ajustable en menuconfig; [`risk_status.h`](risk_status.h), la política común a pantalla
 y CSV; [`recording_session.cpp`](recording_session.cpp), el CSV único por
 sesión con filas identificadas por componente. La fecha GPS no condiciona el guardado. Véase la
-[documentación del Slave](../SlaveEsp/README.md).
+[documentación del Slave](../SlaveEsp/).
 
 ## Muestra de sensores ESP-NOW
 

@@ -108,3 +108,19 @@ con prioridad 2 y pila de 8192 bytes; el temporizador de tick de LVGL tiene
 un periodo de 2 ms. Para cambiar resolución/controlador, actualiza `display_port.c`; para pines,
 el archivo local y valida el bus SPI2 y la interfaz antes de instalar el
 cableado.
+
+## API del módulo
+
+| Función | Parámetros y retorno | Uso |
+|---|---|---|
+| `display_module_start()` | Sin parámetros; `void`. | Inicializa el puerto LCD, LVGL y la interfaz. Lo llama la tarea de arranque del Master. |
+| `display_module_update(gps, telemetry)` | Snapshot GPS opcional y `display_telemetry_t`; `void`. | Actualiza las vistas con el estado calculado y llama a la interfaz; no calcula LTR. |
+| `display_init()` | Sin parámetros; devuelve `lv_display_t *` o `NULL` ante fallo. | Inicializa panel ST7796S, controlador SPI y tarea LVGL. |
+| `display_lock()` / `display_unlock()` | Sin parámetros; `void`. | Adquiere/libera el mutex del puerto LVGL para actualizaciones fuera de la tarea de GUI. |
+| `interface_init(display)` | Display LVGL; `void`. | Crea objetos de interfaz y configura su estado inicial. |
+| `interface_poll_truck_button()` | Sin parámetros; `void`. | Consulta el botón habilitado en menuconfig y cambia el perfil al cumplir el tiempo de pulsación. |
+| `interface_update(gps, telemetry)` | Snapshot GPS opcional y telemetría; `void`. | Refresca colores, textos, iconos, velocidad y vehículo según riesgo/calidad. |
+
+Los colores de interfaz solo cambian la presentación. Los umbrales y datos de
+telemetría se mantienen en el cálculo de `main.c`; no duplicar lógica de riesgo
+en LVGL.

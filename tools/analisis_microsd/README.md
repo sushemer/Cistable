@@ -1,7 +1,7 @@
 # Análisis opcional de microSD
 
 La microSD está deshabilitada por defecto. Para el registro actual, seguir
-las [instrucciones del monitor serial](../analisis_serial/README.md).
+las [instrucciones del monitor serial](../analisis_serial/).
 
 La microSD guarda **un CSV por sesión**, dentro de una carpeta como `S000001`.
 Empieza como `REGISTRO.CSV`. Al llegar la primera fecha GPS válida, conserva

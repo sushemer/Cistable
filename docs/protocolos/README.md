@@ -39,7 +39,9 @@ lectura. Se admite el retorno histórico de 46 bytes para registro limitado.
 
 Por defecto el canal es 1 y el Slave transmite cada 20 ms; ambos ajustes
 están en menuconfig. Los dos
-firmwares deben conservar el mismo orden, tipos, unidades y empaquetado. Ambos nodos tienen objetivo ESP32-S3 y GPIO pendientes, configurables según [`SlaveEsp/`](../../firmware/SlaveEsp/).
+firmwares deben conservar el mismo orden, tipos, unidades y empaquetado.
+MasterEsp tiene objetivo ESP32-S3; el `sdkconfig` actual de SlaveEsp selecciona
+ESP32 clásico (`esp32`). Los GPIO de ambos nodos son configurables en menuconfig.
 
 ## Telemetría de respuesta: MasterEsp → SlaveEsp
 
@@ -54,8 +56,8 @@ encolar. Acepta 46 bytes antiguos como `legacy=1`, sin detalle individual de
 GPS/IMU frontal. El Slave antiguo no acepta los 250 bytes: actualizar ambos.
 El riesgo añade `3=desconocido` a verde/precaución/peligro. La falta de fecha
 GPS deja sus columnas vacías y no elimina las filas. Esquema de archivos,
-calidad, tiempos y banderas en el [registrador](../../firmware/SlaveEsp/README.md)
-y el [conversor](../../tools/analisis_microsd/README.md).
+calidad, tiempos y banderas en el [registrador](../../firmware/SlaveEsp/)
+y el [conversor](../../tools/analisis_microsd/).
 
 ## RS-485 / Modbus RTU: SlaveEsp ↔ sensor de nivel
 
@@ -63,7 +65,7 @@ El modo real del Slave usa por defecto UART2 a **9600 baudios, 8N1**, dirección
 `0x03` (lectura de registros de retención) y registro `0x0004`, leyendo un
 registro de 16 bits. El CRC es CRC-16/Modbus y se transmite primero el byte
 bajo. GPIO, UART, baudios, paridad, parada, dirección, función, registro y timeout
-se configuran en menuconfig del [Slave](../../firmware/SlaveEsp/README.md).
+se configuran en menuconfig del [Slave](../../firmware/SlaveEsp/).
 
 La lectura solo se considera válida si la respuesta coincide en longitud,
 dirección, función, cantidad de bytes y CRC. En modo real, el relé es opcional:
@@ -71,8 +73,9 @@ se puede alimentar el sensor externamente o configurar su polaridad y ciclo.
 El predeterminado
 actual `NODE_WATER_MODE=3` utiliza 100% fijo supuesto sin activar sensor ni relé,
 marcado simulado. `0` deshabilita agua; `1` simula un nivel y `2` habilita
-Modbus/relé reales. El modo 3 añade el bit 3 de tanque lleno al bit 2 de
-simulación en los flags de `TankPayload`, conservando sus 17 bytes. Consulta
+Modbus/relé reales. En el payload, el bit 0 (`0x01`) indica IMU válida, el bit 1 (`0x02`) nivel
+válido, el bit 2 (`0x04`) nivel simulado y el bit 3 (`0x08`) tanque lleno
+supuesto. El modo 3 activa los bits 1, 2 y 3; conserva sus 17 bytes. Consulta
 [`SlaveEsp/`](../../firmware/SlaveEsp/) para los tiempos y el resto del mapa
 de pines.
 

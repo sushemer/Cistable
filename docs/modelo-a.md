@@ -4,7 +4,7 @@ Este documento conserva un estudio separado del firmware actual de Prueba-Final.
 Sus rutas, comandos y resultados corresponden al antecedente descrito; no son
 instrucciones de compilación ni parámetros predeterminados de MasterEsp o SlaveEsp.
 La configuración activa está en los README de
-[Master](../firmware/MasterEsp/README.md) y [Slave](../firmware/SlaveEsp/README.md).
+[Master](../firmware/MasterEsp/) y [Slave](../firmware/SlaveEsp/).
 
 No es un modelo validado de alerta de volcadura. No produce estado verde ni
 umbrales de riesgo.

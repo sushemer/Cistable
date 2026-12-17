@@ -4,7 +4,8 @@ Esta carpeta agrupa las aplicaciones activas del sistema, desarrolladas con
 **ESP-IDF 5.5.2**:
 
 - [`MasterEsp/`](MasterEsp): nodo de cabina ESP32-S3.
-- [`SlaveEsp/`](SlaveEsp): nodo trasero ESP32-S3 con agua configurable y microSD opcional.
+- [`SlaveEsp/`](SlaveEsp): nodo trasero con objetivo ESP32 clásico
+  (`esp32` en su `sdkconfig` actual), agua configurable y microSD opcional.
 - [`shared/`](shared/): estructuras ESP-NOW y protocolo del servicio auxiliar
   de telemetría local por UDP.
 
@@ -20,7 +21,7 @@ el cableado.
 
 El pinout de ambos equipos sigue pendiente. Consultar los README de cada nodo.
 
-El registro actual utiliza el [monitor serial](../tools/analisis_serial/README.md)
+El registro actual utiliza el [monitor serial](../tools/analisis_serial/)
 del nodo conectado a la laptop. La microSD queda deshabilitada por defecto;
 la captura se guarda en `.log` y CSV, y se convierte en Excel con resumen y gráficas.
 

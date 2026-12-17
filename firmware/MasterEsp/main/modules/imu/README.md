@@ -31,3 +31,14 @@ cambios desde ese menú. Conectar PS0 y PS1 para seleccionar SPI según el módu
 El proyecto utiliza ESP-IDF **5.5.2**. Al cambiar un GPIO o el periodo,
 actualiza el cableado, recompila y valida la muestra en los logs antes de
 probar el cálculo de riesgo.
+
+## API del módulo
+
+| Función | Parámetros y retorno | Uso |
+|---|---|---|
+| `imu_module_start()` | Sin parámetros; devuelve `bool`. | Inicializa una sola vez el mutex SPI3 y el driver BNO085 con GPIO, frecuencia, reporte y servicio definidos en menuconfig. `false` indica fallo; Master reintenta a los 5 s. |
+| `imu_module_get_sample(sample)` | Puntero de salida `imu_bno085_sample_t`; devuelve `bool`. | Copia el snapshot más reciente si hay uno disponible. Los indicadores y tiempos individuales determinan si orientación, aceleración o giroscopio siguen vigentes. |
+
+No usar `imu_module_get_sample()` como lectura instantánea del bus: entrega
+el último snapshot asíncrono. El estado/flags de la muestra identifican campos
+que faltan o están vencidos.

@@ -61,8 +61,8 @@ receptor no está incluido aquí. Antes de cambiar el protocolo, contrasta
 
 ## ADR-003: ESP32-S3 en lugar del ESP32 clásico o Raspberry Pi 5
 
-- **Estado:** decisión de diseño para ambos nodos; la configuración actual del
-  Slave aún no coincide con esta decisión.
+- **Estado:** ESP32-S3 es la decisión de diseño; MasterEsp usa ese objetivo.
+  El `sdkconfig` activo de SlaveEsp todavía selecciona ESP32 clásico.
 - **Antecedentes:** comparativa `Dispositivos/ESP32s/ESP32s.docx` y pruebas de
   concepto del taller 5.
 
@@ -83,9 +83,11 @@ para el inicio del enlace ESP-NOW en aquella prueba, frente a intervalos
 mayores observados para las otras alternativas probadas. Es un resultado de
 esa configuración, no una garantía del tiempo de arranque en frío de cualquier
 versión del producto. El menor consumo frente a Raspberry Pi 5 es un criterio
-comparativo, no una medición de consumo de la unidad instalada. En esta rama ambos proyectos usan defaults ESP32-S3 N16R8; el pinout físico
-sigue pendiente. La compilación S3 no sustituye la confirmación de memoria,
-cableado y pruebas en las placas reales.
+comparativo, no una medición de consumo de la unidad instalada. En el estado
+actual MasterEsp está configurado para ESP32-S3 y SlaveEsp para ESP32 clásico;
+por tanto, la decisión todavía no está aplicada de forma uniforme. El pinout
+físico debe verificarse y la compilación no sustituye las pruebas en las placas
+reales.
 
 ## ADR-004: buses de sensores y adquisición local
 
@@ -108,7 +110,7 @@ válida.
 | Nodo | Implementación documentada |
 |---|---|
 | MasterEsp | `SPI2_HOST` para la pantalla y `SPI3_HOST` para la BNO085 frontal. GPS6MV2 por UART2. |
-| SlaveEsp | BNO08x en `SPI2_HOST`, microSD en `SPI3_HOST`; objetivo ESP32-S3. Por ahora `NODE_WATER_MODE=3`: agua fija al 100% supuesto, sin sensor/relé. Modo real opcional: QDY30A por UART2/RS-485, Modbus RTU a 9600 baudios, 8N1, dirección 1 y registro `0x0004`; GPIO del relé configurable. |
+| SlaveEsp | BNO08x en `SPI2_HOST`, microSD en `SPI3_HOST`; objetivo activo ESP32 clásico según `sdkconfig`. Por defecto `NODE_WATER_MODE=3`: agua fija al 100% supuesto, sin sensor/relé. Modo real opcional: QDY30A por UART2/RS-485, Modbus RTU a 9600 baudios, 8N1, dirección 1 y registro `0x0004`; GPIO del relé configurable. |
 
 El taller 8 contiene una asignación preliminar de pines que no coincide en
 todas las señales con el firmware actual. En particular, no se debe inferir
